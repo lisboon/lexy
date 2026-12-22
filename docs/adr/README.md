@@ -1,0 +1,63 @@
+# Architecture Decision Records
+
+One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is never rewritten: a new ADR supersedes it and both link to each other.
+
+## Index
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-go-for-the-services.md) | Go for the services | Accepted |
+| [0002](0002-protobuf-and-connect-for-contracts.md) | Protocol Buffers and ConnectRPC for contracts | Accepted |
+| [0003](0003-nats-jetstream-as-event-bus.md) | NATS JetStream as the event bus | Accepted |
+| [0004](0004-apache-2-license.md) | Apache License 2.0 | Accepted |
+
+## Template
+
+`docs/adr/NNNN-short-title.md`, with the next free number. Optional sections only when they add information.
+
+```markdown
+---
+status: proposed | accepted | superseded by NNNN
+date: YYYY-MM-DD
+decision-makers: lisboon
+---
+
+# Short title of the decision
+
+## Context and Problem Statement
+
+One or two sentences, ending with the question being decided.
+
+## Decision Drivers
+
+* Criterion
+
+## Considered Options
+
+* Option A
+* Option B
+
+## Decision Outcome
+
+Chosen option: "Option A", because ...
+
+### Consequences
+
+* Good, because ...
+* Bad, because ...
+
+### Confirmation (optional)
+
+How compliance is checked.
+
+## Pros and Cons of the Options (optional)
+
+### Option B
+
+* Good, because ...
+* Bad, because ...
+
+## More Information (optional)
+
+Links, follow-ups, when to revisit.
+```
