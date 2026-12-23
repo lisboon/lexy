@@ -24,11 +24,12 @@ When a match ends, the game server rewards every player and may be shut down rig
 
 ## Decision Outcome
 
-Chosen option: "Many players per call, one transaction, one result per player". The domain rejects invalid grants before anything is written, so the accepted ones share a single commit.
+Chosen option: "Many players per call, one transaction, one result per player". The domain rejects invalid grants before any grant is written, so the accepted ones share a single commit.
 
 * A call holds 1 to 100 grants. A grant holds 1 to 100 items for one player and is applied whole or not at all.
 * `reason` is required and `metadata` is optional: an origin that is not recorded cannot be recovered later.
 * A batch that was received is finished within 5 seconds, even if the caller disconnects.
+* Ids have 1 to 128 visible ASCII characters: one id that PostgreSQL refuses would fail the whole batch.
 * Players are locked and grants are inserted in a fixed order, which avoids deadlocks.
 
 ### Consequences
