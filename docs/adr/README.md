@@ -14,6 +14,7 @@ One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is n
 | [0006](0006-postgresql-access-with-pgx-sqlc-and-atlas.md) | PostgreSQL access with pgx, sqlc and Atlas | Accepted |
 | [0007](0007-grant-items-in-batches.md) | Grant items in batches with one result per player | Accepted |
 | [0008](0008-one-deployment-per-game.md) | One deployment per game | Accepted |
+| [0009](0009-service-tokens-for-game-servers.md) | Service tokens for game servers | Accepted |
 
 ## Template
 
