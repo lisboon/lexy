@@ -23,10 +23,13 @@ func (i *Inventory) Apply(grant Grant) error {
 	if grant.playerID != i.playerID {
 		return ErrPlayerMismatch
 	}
-	current := i.stacks[grant.itemID]
-	if current > math.MaxInt64-grant.quantity {
-		return ErrQuantityOverflow
+	for _, item := range grant.items {
+		if i.stacks[item.ID] > math.MaxInt64-item.Quantity {
+			return ErrQuantityOverflow
+		}
 	}
-	i.stacks[grant.itemID] = current + grant.quantity
+	for _, item := range grant.items {
+		i.stacks[item.ID] += item.Quantity
+	}
 	return nil
 }
