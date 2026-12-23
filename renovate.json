@@ -1,0 +1,79 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "schedule:earlyMondays",
+    ":semanticCommits",
+    ":semanticCommitTypeAll(chore)",
+    ":semanticCommitScopeDisabled"
+  ],
+  "minimumReleaseAge": "3 days",
+  "postUpdateOptions": ["gomodTidy"],
+  "packageRules": [
+    {
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["golang"],
+      "rangeStrategy": "bump"
+    },
+    {
+      "matchDepNames": ["go", "golang"],
+      "groupName": "go"
+    },
+    {
+      "matchDepNames": ["golangci/golangci-lint"],
+      "groupName": "golangci-lint"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["CONTRIBUTING.md"],
+      "matchStrings": ["\\[Go\\]\\(\\S+\\) (?<currentValue>[\\d.]+) \\|"],
+      "depNameTemplate": "go",
+      "datasourceTemplate": "golang-version"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["CONTRIBUTING.md"],
+      "matchStrings": ["\\[golangci-lint\\]\\(\\S+\\) (?<currentValue>[\\d.]+) \\|"],
+      "depNameTemplate": "golangci/golangci-lint",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["CONTRIBUTING.md", ".github/workflows/ci.yml"],
+      "matchStrings": [
+        "\\[sqlc\\]\\(\\S+\\) (?<currentValue>[\\d.]+) \\|",
+        "sqlc-version: (?<currentValue>[\\d.]+)"
+      ],
+      "depNameTemplate": "sqlc-dev/sqlc",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["CONTRIBUTING.md", ".github/workflows/ci.yml"],
+      "matchStrings": [
+        "\\[Buf\\]\\(\\S+\\) (?<currentValue>[\\d.]+) \\|",
+        "bufbuild/buf-action@\\S+\\s+with:\\s+version: (?<currentValue>[\\d.]+)"
+      ],
+      "depNameTemplate": "bufbuild/buf",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [".github/workflows/vulnerabilities.yml"],
+      "matchStrings": ["golang\\.org/x/vuln/cmd/govulncheck@(?<currentValue>v[\\d.]+)"],
+      "depNameTemplate": "golang.org/x/vuln",
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["internal/inventory/postgres/repository_test.go"],
+      "matchStrings": ["\"(?<depName>postgres):(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "docker"
+    }
+  ]
+}
