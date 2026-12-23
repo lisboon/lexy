@@ -6,7 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 
 	inventoryv1 "github.com/lisboon/lexy/gen/lexy/inventory/v1"
 	"github.com/lisboon/lexy/gen/lexy/inventory/v1/inventoryv1connect"
@@ -14,30 +15,28 @@ import (
 	"github.com/lisboon/lexy/internal/inventory/application"
 )
 
-const maxRequestBytes = 4 << 20
-
-var errNotConfirmed = errors.New("the batch was not confirmed, send it again")
-
 type server struct {
 	grantItems *application.GrantItemsHandler
 	logger     *slog.Logger
 }
 
-func NewHandler(grantItems *application.GrantItemsHandler, logger *slog.Logger) (string, http.Handler) {
-	return inventoryv1connect.NewInventoryServiceHandler(
-		&server{grantItems: grantItems, logger: logger},
-		connect.WithReadMaxBytes(maxRequestBytes),
-	)
+func NewHandler(grantItems *application.GrantItemsHandler, logger *slog.Logger) http.Handler {
+	services := connect.NewServer()
+	inventoryv1connect.RegisterInventoryServiceHandler(services, &server{grantItems: grantItems, logger: logger})
+
+	mux := http.NewServeMux()
+	connecthttp.Mount(mux, services)
+	return mux
 }
 
 func (s *server) GrantItems(ctx context.Context, request *inventoryv1.GrantItemsRequest) (*inventoryv1.GrantItemsResponse, error) {
 	results, err := s.grantItems.Handle(ctx, toGrantRequests(request.GetGrants()))
 	if errors.Is(err, application.ErrInvalidBatchSize) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
 	}
 	if err != nil {
 		s.logger.ErrorContext(ctx, "grant items failed", "grants", len(request.GetGrants()), "error", err)
-		return nil, connect.NewError(connect.CodeUnavailable, errNotConfirmed)
+		return nil, connect.NewError(connect.CodeUnavailable, "the batch was not confirmed, send it again")
 	}
 	return &inventoryv1.GrantItemsResponse{Results: toGrantResults(results)}, nil
 }
