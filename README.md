@@ -16,6 +16,7 @@
 
 - [What Lexy Is](#what-lexy-is)
 - [How It Works](#how-it-works)
+- [Getting Started](#getting-started)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
@@ -51,13 +52,34 @@ Kubernetes ── Agones Fleet ── dedicated game servers
 
 ---
 
+## Getting Started
+
+Requires Docker with Compose, and Go 1.27 for the tests.
+
+```bash
+git clone https://github.com/lisboon/lexy.git
+cd lexy
+docker compose up -d
+go test ./...
+```
+
+| Command                  | Effect                                                     |
+| ------------------------ | ---------------------------------------------------------- |
+| `docker compose up -d`   | Starts PostgreSQL and applies the migrations               |
+| `docker compose down`    | Stops it and keeps the data                                |
+| `docker compose down -v` | Stops it and deletes the data                              |
+
+The database listens on `127.0.0.1:5433`, with `lexy` as user and password and `inventory` as database. Set `LEXY_POSTGRES_PORT` to change the port. These credentials are for local development only.
+
+---
+
 ## Roadmap
 
 | Step | Scope                                                              | Status      |
 | ---- | ------------------------------------------------------------------ | ----------- |
-| 1    | Foundation: license, contributing guide, first decisions           | In progress |
-| 2    | Inventory domain and the first use case, in plain Go with tests    | Planned     |
-| 3    | Inventory on PostgreSQL, running with Docker Compose               | Planned     |
+| 1    | Foundation: license, contributing guide, first decisions           | Done        |
+| 2    | Inventory domain and the first use case, in plain Go with tests    | Done        |
+| 3    | Inventory on PostgreSQL, running with Docker Compose               | Done        |
 | 4    | Inventory contract in Protocol Buffers, served over ConnectRPC     | Planned     |
 | 5    | Matchmaking, sessions and Agones on a local Kubernetes cluster     | Planned     |
 | 6    | Unreal Engine client plugin                                        | Planned     |
