@@ -7,6 +7,17 @@ Thanks for helping. Lexy grows in small, finished steps, so every change should 
 - Open an issue for anything larger than a fix, so the approach can be agreed first.
 - A change that picks a technology, a pattern or a trade-off comes with an ADR in [`docs/adr`](docs/adr/README.md).
 
+## Setup
+
+| Tool | Used for |
+| --- | --- |
+| [Go](https://go.dev/dl/) 1.27.5 | Building and testing |
+| [Docker](https://docs.docker.com/get-started/get-docker/) with Compose | The local database and the repository tests |
+| [golangci-lint](https://golangci-lint.run/docs/welcome/install/) 2.16.0 | `golangci-lint run` |
+| [sqlc](https://docs.sqlc.dev/en/latest/overview/install.html) 1.31.1 | `sqlc generate` after changing a query or a migration |
+| [Buf](https://buf.build/docs/cli/installation/) 1.76.0 | `buf lint` and `buf format -w` after changing a contract |
+| [Atlas Community](https://atlasgo.io/community-edition) | `atlas migrate hash --dir file://internal/inventory/postgres/migrations` after adding a migration |
+
 ## Branches
 
 Branch from `main` and name the branch after the change: `<type>/<short-description>`, for example `feat/inventory-grant` or `fix/duplicate-grant`.

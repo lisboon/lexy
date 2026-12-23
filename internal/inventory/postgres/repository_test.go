@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,8 +32,13 @@ func TestMain(m *testing.M) {
 func run(m *testing.M) (code int, err error) {
 	ctx := context.Background()
 
+	migrations, err := filepath.Glob("migrations/*.sql")
+	if err != nil {
+		return 0, fmt.Errorf("list migrations: %w", err)
+	}
+
 	container, err := tcpostgres.Run(ctx, "postgres:18-alpine",
-		tcpostgres.WithOrderedInitScripts("migrations/20261222000000_create_inventory.sql"),
+		tcpostgres.WithOrderedInitScripts(migrations...),
 		tcpostgres.BasicWaitStrategies(),
 	)
 	defer func() {
