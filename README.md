@@ -54,42 +54,19 @@ Kubernetes ── Agones Fleet ── dedicated game servers
 
 ## Getting Started
 
-Requires Docker with Compose, and Go 1.27.
+Requires Docker with Compose.
 
 ```bash
 git clone https://github.com/lisboon/lexy.git
 cd lexy
 docker compose up -d
-go test ./...
 ```
 
-| Command                  | Effect                                                     |
-| ------------------------ | ---------------------------------------------------------- |
-| `docker compose up -d`   | Starts PostgreSQL and applies the migrations               |
-| `docker compose down`    | Stops it and keeps the data                                |
-| `docker compose down -v` | Stops it and deletes the data                              |
-
-The database listens on `127.0.0.1:5433`, with `lexy` as user and password and `inventory` as database. Set `LEXY_POSTGRES_PORT` to change the port. These credentials are for local development only.
-
-### Run the inventory service
-
-```bash
-export LEXY_DATABASE_URL="postgres://lexy:lexy@127.0.0.1:5433/inventory?sslmode=disable"
-export LEXY_SERVICE_TOKENS="$(openssl rand -hex 32)"
-go run ./cmd/inventory
-```
-
-| Variable              | Value                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------ |
-| `LEXY_DATABASE_URL`   | PostgreSQL connection string. Required                                                     |
-| `LEXY_SERVICE_TOKENS` | Tokens accepted from game servers, separated by commas, 32 characters or more. Required    |
-| `LEXY_ADDRESS`        | Address to listen on. Default `:8080`                                                      |
-
-From another terminal with the same `LEXY_SERVICE_TOKENS`:
+Then grant an item, as a game server would:
 
 ```bash
 curl http://localhost:8080/lexy.inventory.v1.InventoryService/GrantItems \
-  -H "Authorization: Bearer $LEXY_SERVICE_TOKENS" \
+  -H "Authorization: Bearer local-development-token-never-use-it-elsewhere" \
   -H "Content-Type: application/json" \
   -d '{"grants":[{"grantId":"match-1-player-1","playerId":"player-1","items":[{"itemId":"gold","quantity":50}],"reason":"match_reward"}]}'
 ```
@@ -99,6 +76,30 @@ curl http://localhost:8080/lexy.inventory.v1.InventoryService/GrantItems \
 ```
 
 Sending it again returns `GRANT_STATUS_ALREADY_APPLIED` and adds nothing.
+
+| Command                        | Effect                                                              |
+| ------------------------------ | ------------------------------------------------------------------- |
+| `docker compose up -d`         | Starts PostgreSQL, applies the migrations and starts the inventory  |
+| `docker compose up -d --build` | The same, after a code change                                       |
+| `docker compose down`          | Stops everything and keeps the data                                 |
+| `docker compose down -v`       | Stops everything and deletes the data                               |
+
+| Port                | Service    | Change it with        |
+| ------------------- | ---------- | --------------------- |
+| `127.0.0.1:8080`    | Inventory  | `LEXY_INVENTORY_PORT` |
+| `127.0.0.1:5433`    | PostgreSQL | `LEXY_POSTGRES_PORT`  |
+
+The database is `inventory`, with `lexy` as user and password. These credentials and the token above are for local development only.
+
+### Configuration
+
+| Variable              | Value                                                                                   |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| `LEXY_DATABASE_URL`   | PostgreSQL connection string. Required                                                  |
+| `LEXY_SERVICE_TOKENS` | Tokens accepted from game servers, separated by commas, 32 characters or more. Required |
+| `LEXY_ADDRESS`        | Address to listen on. Default `:8080`                                                   |
+
+`GET /healthz` answers 200 while the service accepts requests. It does not check the database, so a database failure does not restart every instance.
 
 ---
 
