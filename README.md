@@ -86,6 +86,21 @@ A negative quantity removes. This transaction exchanges the wood for a sword, or
 ]}
 ```
 
+`GetInventory` reads what the player has:
+
+```bash
+curl http://localhost:8080/lexy.inventory.v1.InventoryService/GetInventory \
+  -H "Authorization: Bearer local-development-token-never-use-it-elsewhere" \
+  -H "Content-Type: application/json" \
+  -d '{"playerId":"player-1"}'
+```
+
+```json
+{"items":[{"itemId":"wood","quantity":"10"}]}
+```
+
+It returns up to 1,000 items. When there are more, send the `nextPageToken` of the answer as `pageToken` to read the next page.
+
 | Command                        | Effect                                                              |
 | ------------------------------ | ------------------------------------------------------------------- |
 | `docker compose up -d`         | Starts PostgreSQL, applies the migrations and starts the inventory  |
