@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package lexy.inventory.v1;
+
+service InventoryService {
+  rpc GrantItem(GrantItemRequest) returns (GrantItemResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+message GrantItemRequest {
+  string grant_id = 1;
+  string player_id = 2;
+  string item_id = 3;
+  int64 quantity = 4;
+}
+
+message GrantItemResponse {}
