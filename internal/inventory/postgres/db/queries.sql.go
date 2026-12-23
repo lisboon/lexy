@@ -19,6 +19,21 @@ func (q *Queries) DeleteInventories(ctx context.Context, playerIds []string) err
 	return err
 }
 
+const deleteStacks = `-- name: DeleteStacks :exec
+DELETE FROM stacks
+WHERE (player_id, item_id) IN (SELECT unnest($1::text[]), unnest($2::text[]))
+`
+
+type DeleteStacksParams struct {
+	PlayerIds []string
+	ItemIds   []string
+}
+
+func (q *Queries) DeleteStacks(ctx context.Context, arg DeleteStacksParams) error {
+	_, err := q.db.Exec(ctx, deleteStacks, arg.PlayerIds, arg.ItemIds)
+	return err
+}
+
 const ensureInventories = `-- name: EnsureInventories :many
 INSERT INTO inventories (player_id)
 SELECT unnest($1::text[])
@@ -46,85 +61,28 @@ func (q *Queries) EnsureInventories(ctx context.Context, playerIds []string) ([]
 	return items, nil
 }
 
-const insertGrantItems = `-- name: InsertGrantItems :exec
-INSERT INTO grant_items (grant_id, item_id, quantity)
-SELECT unnest($1::text[]), unnest($2::text[]), unnest($3::bigint[])
+const insertTransactions = `-- name: InsertTransactions :exec
+INSERT INTO transactions (id, player_id, quantities, reason, metadata)
+SELECT unnest($1::text[]), unnest($2::text[]), unnest($3::jsonb[]), unnest($4::text[]), unnest($5::jsonb[])
 `
 
-type InsertGrantItemsParams struct {
-	GrantIds   []string
-	ItemIds    []string
-	Quantities []int64
+type InsertTransactionsParams struct {
+	Ids        []string
+	PlayerIds  []string
+	Quantities [][]byte
+	Reasons    []string
+	Metadata   [][]byte
 }
 
-func (q *Queries) InsertGrantItems(ctx context.Context, arg InsertGrantItemsParams) error {
-	_, err := q.db.Exec(ctx, insertGrantItems, arg.GrantIds, arg.ItemIds, arg.Quantities)
-	return err
-}
-
-const insertGrants = `-- name: InsertGrants :exec
-INSERT INTO grants (id, player_id, reason, metadata)
-SELECT unnest($1::text[]), unnest($2::text[]), unnest($3::text[]), unnest($4::jsonb[])
-`
-
-type InsertGrantsParams struct {
-	Ids       []string
-	PlayerIds []string
-	Reasons   []string
-	Metadata  [][]byte
-}
-
-func (q *Queries) InsertGrants(ctx context.Context, arg InsertGrantsParams) error {
-	_, err := q.db.Exec(ctx, insertGrants,
+func (q *Queries) InsertTransactions(ctx context.Context, arg InsertTransactionsParams) error {
+	_, err := q.db.Exec(ctx, insertTransactions,
 		arg.Ids,
 		arg.PlayerIds,
+		arg.Quantities,
 		arg.Reasons,
 		arg.Metadata,
 	)
 	return err
-}
-
-const listGrants = `-- name: ListGrants :many
-SELECT grants.id, grants.player_id, grants.reason, grants.metadata, grant_items.item_id, grant_items.quantity
-FROM grants
-JOIN grant_items ON grant_items.grant_id = grants.id
-WHERE grants.id = ANY ($1::text[])
-`
-
-type ListGrantsRow struct {
-	ID       string
-	PlayerID string
-	Reason   string
-	Metadata []byte
-	ItemID   string
-	Quantity int64
-}
-
-func (q *Queries) ListGrants(ctx context.Context, ids []string) ([]ListGrantsRow, error) {
-	rows, err := q.db.Query(ctx, listGrants, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListGrantsRow
-	for rows.Next() {
-		var i ListGrantsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.PlayerID,
-			&i.Reason,
-			&i.Metadata,
-			&i.ItemID,
-			&i.Quantity,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listStacks = `-- name: ListStacks :many
@@ -149,6 +107,46 @@ func (q *Queries) ListStacks(ctx context.Context, arg ListStacksParams) ([]Stack
 	for rows.Next() {
 		var i Stack
 		if err := rows.Scan(&i.PlayerID, &i.ItemID, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTransactions = `-- name: ListTransactions :many
+SELECT id, player_id, quantities, reason, metadata
+FROM transactions
+WHERE id = ANY ($1::text[])
+`
+
+type ListTransactionsRow struct {
+	ID         string
+	PlayerID   string
+	Quantities []byte
+	Reason     string
+	Metadata   []byte
+}
+
+func (q *Queries) ListTransactions(ctx context.Context, ids []string) ([]ListTransactionsRow, error) {
+	rows, err := q.db.Query(ctx, listTransactions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTransactionsRow
+	for rows.Next() {
+		var i ListTransactionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PlayerID,
+			&i.Quantities,
+			&i.Reason,
+			&i.Metadata,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

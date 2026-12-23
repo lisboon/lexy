@@ -3,9 +3,9 @@ package inventory
 const maxTokenLength = 128
 
 type (
-	PlayerID string
-	ItemID   string
-	GrantID  string
+	PlayerID      string
+	ItemID        string
+	TransactionID string
 )
 
 func isToken(value string) bool {

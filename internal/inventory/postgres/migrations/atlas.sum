@@ -1,3 +1,4 @@
-h1:JP0IoDm3+GmM+zvTHVsSqqG5k42yw+K3Xh3ecPl8l+U=
+h1:ASZtqNQ9SwL6z7JJA8ysLO5i0f5yixk5qTticd3P/Gc=
 20261222000000_create_inventory.sql h1:U3SdrFDIy1TgxEnumSaIqmyjFliotXxZ+h9fBlUhJv0=
 20261223000000_grant_many_items.sql h1:qVRSqDe2rD+NzDZvSDHCYhLkJ5NC5zDL1WryDgCgxm4=
+20261223120000_replace_grants_with_transactions.sql h1:8rq24f6OJF5TeJpsUo1F7Wqrq8NAgRyOKRsJJ2TzThE=

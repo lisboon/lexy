@@ -3,43 +3,44 @@ syntax = "proto3";
 package lexy.inventory.v1;
 
 service InventoryService {
-  rpc GrantItems(GrantItemsRequest) returns (GrantItemsResponse) {
+  rpc ApplyTransactions(ApplyTransactionsRequest) returns (ApplyTransactionsResponse) {
     option idempotency_level = IDEMPOTENT;
   }
 }
 
-message GrantItemsRequest {
-  repeated Grant grants = 1;
+message ApplyTransactionsRequest {
+  repeated Transaction transactions = 1;
 }
 
-message Grant {
-  string grant_id = 1;
-  string player_id = 2;
-  repeated ItemQuantity items = 3;
-  string reason = 4;
-  map<string, string> metadata = 5;
+message Transaction {
+  string transaction_id = 1;
+  repeated Change changes = 2;
+  string reason = 3;
+  map<string, string> metadata = 4;
 }
 
-message ItemQuantity {
-  string item_id = 1;
-  int64 quantity = 2;
+message Change {
+  string player_id = 1;
+  string item_id = 2;
+  int64 quantity = 3;
 }
 
-message GrantItemsResponse {
-  repeated GrantResult results = 1;
+message ApplyTransactionsResponse {
+  repeated TransactionResult results = 1;
 }
 
-message GrantResult {
-  string grant_id = 1;
-  GrantStatus status = 2;
+message TransactionResult {
+  string transaction_id = 1;
+  TransactionStatus status = 2;
   string message = 3;
 }
 
-enum GrantStatus {
-  GRANT_STATUS_UNSPECIFIED = 0;
-  GRANT_STATUS_APPLIED = 1;
-  GRANT_STATUS_ALREADY_APPLIED = 2;
-  GRANT_STATUS_INVALID = 3;
-  GRANT_STATUS_CONFLICT = 4;
-  GRANT_STATUS_QUANTITY_OVERFLOW = 5;
+enum TransactionStatus {
+  TRANSACTION_STATUS_UNSPECIFIED = 0;
+  TRANSACTION_STATUS_APPLIED = 1;
+  TRANSACTION_STATUS_ALREADY_APPLIED = 2;
+  TRANSACTION_STATUS_INVALID = 3;
+  TRANSACTION_STATUS_CONFLICT = 4;
+  TRANSACTION_STATUS_INSUFFICIENT_QUANTITY = 5;
+  TRANSACTION_STATUS_QUANTITY_OVERFLOW = 6;
 }

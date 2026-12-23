@@ -52,7 +52,7 @@ func run(logger *slog.Logger) error {
 	defer pool.Close()
 
 	mux := http.NewServeMux()
-	handler := rpc.NewHandler(application.NewGrantItemsHandler(postgres.NewRepository(pool)), logger)
+	handler := rpc.NewHandler(application.NewApplyTransactionsHandler(postgres.NewRepository(pool)), logger)
 	mux.Handle("/", tokens.Require(handler))
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 
