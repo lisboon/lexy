@@ -128,8 +128,7 @@ func (q *Queries) ListPlayerStacks(ctx context.Context, arg ListPlayerStacksPara
 const listStacks = `-- name: ListStacks :many
 SELECT player_id, item_id, quantity
 FROM stacks
-WHERE player_id = ANY ($1::text[])
-  AND item_id = ANY ($2::text[])
+WHERE (player_id, item_id) IN (SELECT unnest($1::text[]), unnest($2::text[]))
 `
 
 type ListStacksParams struct {
