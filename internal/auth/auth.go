@@ -23,6 +23,7 @@ func NewServiceTokens(tokens []string) (ServiceTokens, error) {
 	hashes := make([][sha256.Size]byte, len(tokens))
 	for i, token := range tokens {
 		if len(token) < minTokenLength {
+		token = strings.TrimSpace(token)
 			return ServiceTokens{}, ErrInvalidTokens
 		}
 		hashes[i] = sha256.Sum256([]byte(token))
