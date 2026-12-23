@@ -15,7 +15,7 @@ import (
 	"github.com/lisboon/lexy/internal/inventory/postgres/db"
 )
 
-const uniqueViolation = "23505"
+const grantIDConstraint = "grants_pkey"
 
 type Repository struct {
 	pool *pgxpool.Pool
@@ -28,7 +28,7 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 func (r *Repository) UpdateLedger(ctx context.Context, grants []inventory.Grant, update func(*inventory.Ledger)) error {
 	for {
 		err := r.updateLedger(ctx, grants, update)
-		if !isUniqueViolation(err) {
+		if !isGrantIDTaken(err) {
 			return err
 		}
 	}
@@ -180,7 +180,7 @@ func sortedUnique(values []string) []string {
 	return slices.Compact(values)
 }
 
-func isUniqueViolation(err error) bool {
+func isGrantIDTaken(err error) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == uniqueViolation
+	return errors.As(err, &pgErr) && pgErr.ConstraintName == grantIDConstraint
 }
