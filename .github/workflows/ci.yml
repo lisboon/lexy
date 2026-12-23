@@ -27,6 +27,15 @@ jobs:
       - run: go build ./...
       - run: go test -race ./...
 
+  migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker compose run --rm migrate
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
