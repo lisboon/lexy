@@ -35,7 +35,7 @@ Lexy is the backend a multiplayer game needs around its game servers: player inv
 Game client ──HTTP/JSON (Connect)──► Lexy services
                                        ├── matchmaking   queue and tickets
                                        ├── session       asks Agones for a game server
-                                       └── inventory     items and idempotent grants
+Game server ──service token────────►   └── inventory     items and idempotent grants
                                               │
                                  events ── NATS JetStream ──► subscribers
 
@@ -54,7 +54,7 @@ Kubernetes ── Agones Fleet ── dedicated game servers
 
 ## Getting Started
 
-Requires Docker with Compose, and Go 1.27 for the tests.
+Requires Docker with Compose, and Go 1.27.
 
 ```bash
 git clone https://github.com/lisboon/lexy.git
@@ -71,6 +71,35 @@ go test ./...
 
 The database listens on `127.0.0.1:5433`, with `lexy` as user and password and `inventory` as database. Set `LEXY_POSTGRES_PORT` to change the port. These credentials are for local development only.
 
+### Run the inventory service
+
+```bash
+export LEXY_DATABASE_URL="postgres://lexy:lexy@127.0.0.1:5433/inventory?sslmode=disable"
+export LEXY_SERVICE_TOKENS="$(openssl rand -hex 32)"
+go run ./cmd/inventory
+```
+
+| Variable              | Value                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| `LEXY_DATABASE_URL`   | PostgreSQL connection string. Required                                                     |
+| `LEXY_SERVICE_TOKENS` | Tokens accepted from game servers, separated by commas, 32 characters or more. Required    |
+| `LEXY_ADDRESS`        | Address to listen on. Default `:8080`                                                      |
+
+From another terminal with the same `LEXY_SERVICE_TOKENS`:
+
+```bash
+curl http://localhost:8080/lexy.inventory.v1.InventoryService/GrantItems \
+  -H "Authorization: Bearer $LEXY_SERVICE_TOKENS" \
+  -H "Content-Type: application/json" \
+  -d '{"grants":[{"grantId":"match-1-player-1","playerId":"player-1","items":[{"itemId":"gold","quantity":50}],"reason":"match_reward"}]}'
+```
+
+```json
+{"results":[{"grantId":"match-1-player-1","status":"GRANT_STATUS_APPLIED"}]}
+```
+
+Sending it again returns `GRANT_STATUS_ALREADY_APPLIED` and adds nothing.
+
 ---
 
 ## Roadmap
@@ -80,7 +109,7 @@ The database listens on `127.0.0.1:5433`, with `lexy` as user and password and `
 | 1    | Foundation: license, contributing guide, first decisions           | Done        |
 | 2    | Inventory domain and the first use case, in plain Go with tests    | Done        |
 | 3    | Inventory on PostgreSQL, running with Docker Compose               | Done        |
-| 4    | Inventory contract in Protocol Buffers, served over ConnectRPC     | Planned     |
+| 4    | Inventory contract in Protocol Buffers, served over ConnectRPC     | Done        |
 | 5    | Matchmaking, sessions and Agones on a local Kubernetes cluster     | Planned     |
 | 6    | Unreal Engine client plugin                                        | Planned     |
 
