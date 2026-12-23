@@ -1,0 +1,34 @@
+name: lexy
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: lexy
+      POSTGRES_PASSWORD: lexy
+      POSTGRES_DB: inventory
+    ports:
+      - "127.0.0.1:${LEXY_POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=lexy", "--dbname=inventory"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    image: arigaio/atlas:1.4.8-community
+    command:
+      - migrate
+      - apply
+      - --dir=file:///migrations
+      - --url=postgres://lexy:lexy@postgres:5432/inventory?sslmode=disable
+    volumes:
+      - ./internal/inventory/postgres/migrations:/migrations:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres:
