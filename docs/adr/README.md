@@ -16,6 +16,7 @@ One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is n
 | [0008](0008-one-deployment-per-game.md) | One deployment per game | Accepted |
 | [0009](0009-service-tokens-for-game-servers.md) | Service tokens for game servers | Accepted |
 | [0010](0010-apply-signed-item-changes-in-transactions.md) | Apply signed item changes in transactions | Accepted |
+| [0011](0011-read-lists-in-pages.md) | Read lists in pages | Accepted |
 
 ## Template
 

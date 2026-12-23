@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -225,6 +226,49 @@ func TestConcurrentSpendingNeverExceedsTheStack(t *testing.T) {
 		t.Fatalf("spent = %d, want %d", spent, stock)
 	}
 	assertGold(t, "a", 0)
+}
+
+func TestInventoryIsReadInPages(t *testing.T) {
+	handler := newHandler(t)
+	changes := make([]inventory.Change, 5)
+	for i, itemID := range []inventory.ItemID{"b", "A", "item-10", "item-2", "a"} {
+		changes[i] = inventory.Change{PlayerID: "a", ItemID: itemID, Quantity: int64(i + 1)}
+	}
+	handle(t, handler, gold("1", "b", 7), application.TransactionRequest{TransactionID: "2", Changes: changes, Reason: "test"})
+	reader := application.NewGetInventoryHandler(postgres.NewRepository(pool))
+
+	got := make(map[inventory.ItemID]int64)
+	request := application.InventoryRequest{PlayerID: "a", PageSize: 2}
+	for _, want := range []int{2, 2, 1} {
+		page, err := reader.Handle(t.Context(), request)
+		if err != nil {
+			t.Fatalf("Handle: %v", err)
+		}
+		if len(page.Stacks) != want {
+			t.Fatalf("page has %d stacks, want %d", len(page.Stacks), want)
+		}
+		for _, stack := range page.Stacks {
+			got[stack.ItemID] = stack.Quantity
+		}
+		request.PageToken = page.NextPageToken
+	}
+
+	if request.PageToken != "" {
+		t.Fatalf("last page token = %q, want none", request.PageToken)
+	}
+	if want := (map[inventory.ItemID]int64{"b": 1, "A": 2, "item-10": 3, "item-2": 4, "a": 5}); !maps.Equal(got, want) {
+		t.Fatalf("inventory = %v, want %v", got, want)
+	}
+}
+
+func TestUnknownPlayerHasNoItems(t *testing.T) {
+	newHandler(t)
+
+	page, err := application.NewGetInventoryHandler(postgres.NewRepository(pool)).Handle(t.Context(), application.InventoryRequest{PlayerID: "nobody"})
+
+	if err != nil || len(page.Stacks) != 0 || page.NextPageToken != "" {
+		t.Fatalf("page = %+v, err = %v, want an empty page", page, err)
+	}
 }
 
 func TestConcurrentBatchesOnTheSamePlayers(t *testing.T) {

@@ -6,6 +6,9 @@ service InventoryService {
   rpc ApplyTransactions(ApplyTransactionsRequest) returns (ApplyTransactionsResponse) {
     option idempotency_level = IDEMPOTENT;
   }
+  rpc GetInventory(GetInventoryRequest) returns (GetInventoryResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 message ApplyTransactionsRequest {
@@ -43,4 +46,20 @@ enum TransactionStatus {
   TRANSACTION_STATUS_CONFLICT = 4;
   TRANSACTION_STATUS_INSUFFICIENT_QUANTITY = 5;
   TRANSACTION_STATUS_QUANTITY_OVERFLOW = 6;
+}
+
+message GetInventoryRequest {
+  string player_id = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message GetInventoryResponse {
+  repeated Item items = 1;
+  string next_page_token = 2;
+}
+
+message Item {
+  string item_id = 1;
+  int64 quantity = 2;
 }

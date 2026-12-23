@@ -14,6 +14,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"google.golang.org/protobuf/proto"
 
 	inventoryv1 "github.com/lisboon/lexy/gen/lexy/inventory/v1"
 	"github.com/lisboon/lexy/gen/lexy/inventory/v1/inventoryv1connect"
@@ -43,8 +44,22 @@ func inMemory() repositoryFunc {
 	}
 }
 
+type readerFunc func(playerID inventory.PlayerID, after inventory.ItemID, limit int32) ([]inventory.Stack, error)
+
+func (f readerFunc) ListStacks(_ context.Context, playerID inventory.PlayerID, after inventory.ItemID, limit int32) ([]inventory.Stack, error) {
+	return f(playerID, after, limit)
+}
+
 func newHandler(repository application.Repository) http.Handler {
-	return rpc.NewHandler(application.NewApplyTransactionsHandler(repository), slog.New(slog.DiscardHandler))
+	return newHandlerWithReader(repository, nil)
+}
+
+func newHandlerWithReader(repository application.Repository, reader application.StackReader) http.Handler {
+	return rpc.NewHandler(
+		application.NewApplyTransactionsHandler(repository),
+		application.NewGetInventoryHandler(reader),
+		slog.New(slog.DiscardHandler),
+	)
 }
 
 func startServer(t *testing.T, handler http.Handler) *httptest.Server {
@@ -202,6 +217,54 @@ func TestApplyTransactionsFinishesAfterCallerDisconnects(t *testing.T) {
 			}
 			if got := ledger.Quantity("a", "gold"); got != 5 {
 				t.Fatalf("gold = %d, want 5", got)
+			}
+		})
+	}
+}
+
+func TestGetInventoryReturnsThePage(t *testing.T) {
+	reader := readerFunc(func(playerID inventory.PlayerID, after inventory.ItemID, limit int32) ([]inventory.Stack, error) {
+		if playerID != "a" || after != "gold" || limit != 2 {
+			t.Errorf("read player %q after %q with limit %d, want a, gold and 2", playerID, after, limit)
+		}
+		return []inventory.Stack{{ItemID: "iron", Quantity: 3}, {ItemID: "wood", Quantity: 1}}, nil
+	})
+	client := newClient(startServer(t, newHandlerWithReader(inMemory(), reader)))
+
+	response, err := client.GetInventory(t.Context(), &inventoryv1.GetInventoryRequest{PlayerId: "a", PageSize: 1, PageToken: "gold"})
+	if err != nil {
+		t.Fatalf("GetInventory: %v", err)
+	}
+
+	want := &inventoryv1.GetInventoryResponse{Items: []*inventoryv1.Item{{ItemId: "iron", Quantity: 3}}, NextPageToken: "iron"}
+	if !proto.Equal(response, want) {
+		t.Fatalf("response = %v, want %v", response, want)
+	}
+}
+
+func TestGetInventoryRejectsCall(t *testing.T) {
+	failure := errors.New("password of the database")
+	reader := readerFunc(func(inventory.PlayerID, inventory.ItemID, int32) ([]inventory.Stack, error) { return nil, failure })
+
+	tests := map[string]struct {
+		request *inventoryv1.GetInventoryRequest
+		want    connect.Code
+	}{
+		"no player":          {&inventoryv1.GetInventoryRequest{}, connect.CodeInvalidArgument},
+		"negative page size": {&inventoryv1.GetInventoryRequest{PlayerId: "a", PageSize: -1}, connect.CodeInvalidArgument},
+		"database failure":   {&inventoryv1.GetInventoryRequest{PlayerId: "a"}, connect.CodeUnavailable},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			client := newClient(startServer(t, newHandlerWithReader(inMemory(), reader)))
+
+			_, err := client.GetInventory(t.Context(), test.request)
+
+			if connect.CodeOf(err) != test.want {
+				t.Fatalf("err = %v, want code %v", err, test.want)
+			}
+			if strings.Contains(err.Error(), failure.Error()) {
+				t.Fatalf("err = %v, leaks the cause", err)
 			}
 		})
 	}

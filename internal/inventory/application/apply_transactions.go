@@ -11,7 +11,7 @@ import (
 
 const (
 	maxTransactions = 100
-	updateTimeout   = 5 * time.Second
+	databaseTimeout = 5 * time.Second
 )
 
 var ErrInvalidBatchSize = errors.New("inventory: batch must have 1 to 100 transactions")
@@ -65,7 +65,7 @@ func (h *ApplyTransactionsHandler) Handle(ctx context.Context, requests []Transa
 		return results, nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), updateTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), databaseTimeout)
 	defer cancel()
 	err := h.repository.UpdateLedger(ctx, transactions, func(ledger *inventory.Ledger) {
 		for i, transaction := range transactions {

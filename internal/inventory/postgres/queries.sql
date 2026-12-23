@@ -26,6 +26,14 @@ FROM stacks
 WHERE player_id = ANY (@player_ids::text[])
   AND item_id = ANY (@item_ids::text[]);
 
+-- name: ListPlayerStacks :many
+SELECT item_id, quantity
+FROM stacks
+WHERE player_id = @player_id
+  AND item_id > @after
+ORDER BY item_id
+LIMIT @max_stacks;
+
 -- name: InsertTransactions :exec
 INSERT INTO transactions (id, player_id, quantities, reason, metadata)
 SELECT unnest(@ids::text[]), unnest(@player_ids::text[]), unnest(@quantities::jsonb[]), unnest(@reasons::text[]), unnest(@metadata::jsonb[]);
