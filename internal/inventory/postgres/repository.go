@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -57,17 +58,20 @@ func (r *Repository) updateLedger(ctx context.Context, transactions []inventory.
 
 		created, err := lockInventories(ctx, queries, transactions)
 		if err != nil {
-			return err
+			return fmt.Errorf("lock inventories: %w", err)
 		}
 		ledger, err := loadLedger(ctx, queries, transactions)
 		if err != nil {
-			return err
+			return fmt.Errorf("load ledger: %w", err)
 		}
 		update(ledger)
 		if err := saveLedger(ctx, queries, ledger); err != nil {
-			return err
+			return fmt.Errorf("save ledger: %w", err)
 		}
-		return deleteUnusedInventories(ctx, queries, created, ledger.Accepted())
+		if err := deleteUnusedInventories(ctx, queries, created, ledger.Accepted()); err != nil {
+			return fmt.Errorf("delete unused inventories: %w", err)
+		}
+		return nil
 	})
 }
 

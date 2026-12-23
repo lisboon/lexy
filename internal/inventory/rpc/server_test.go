@@ -1,6 +1,7 @@
 package rpc_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -251,8 +252,8 @@ func TestGetInventoryRejectsCall(t *testing.T) {
 		want    connect.Code
 	}{
 		"no player":          {&inventoryv1.GetInventoryRequest{}, connect.CodeInvalidArgument},
-		"negative page size": {&inventoryv1.GetInventoryRequest{PlayerId: "a", PageSize: -1}, connect.CodeInvalidArgument},
 		"invalid page token": {&inventoryv1.GetInventoryRequest{PlayerId: "a", PageToken: "a b"}, connect.CodeInvalidArgument},
+		"negative page size": {&inventoryv1.GetInventoryRequest{PlayerId: "a", PageSize: -1}, connect.CodeInvalidArgument},
 		"database failure":   {&inventoryv1.GetInventoryRequest{PlayerId: "a"}, connect.CodeUnavailable},
 	}
 	for name, test := range tests {
@@ -266,6 +267,41 @@ func TestGetInventoryRejectsCall(t *testing.T) {
 			}
 			if strings.Contains(err.Error(), failure.Error()) {
 				t.Fatalf("err = %v, leaks the cause", err)
+			}
+		})
+	}
+}
+
+func TestGetInventoryLogsOnlyRealFailures(t *testing.T) {
+	failing := readerFunc(func(inventory.PlayerID, inventory.ItemID, int32) ([]inventory.Stack, error) {
+		return nil, errors.New("database unavailable")
+	})
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	tests := map[string]struct {
+		ctx  context.Context
+		want bool
+	}{
+		"database failure": {t.Context(), true},
+		"caller is gone":   {canceled, false},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			handler := rpc.NewHandler(
+				application.NewApplyTransactionsHandler(inMemory()),
+				application.NewGetInventoryHandler(failing),
+				slog.New(slog.NewTextHandler(&logs, nil)),
+			)
+			request := httptest.NewRequestWithContext(test.ctx, http.MethodPost,
+				inventoryv1connect.InventoryServiceGetInventoryProcedure, strings.NewReader(`{"playerId":"a"}`))
+			request.Header.Set("Content-Type", "application/json")
+
+			handler.ServeHTTP(httptest.NewRecorder(), request)
+
+			if got := strings.Contains(logs.String(), "level=ERROR"); got != test.want {
+				t.Fatalf("logged an error = %v, want %v: %s", got, test.want, logs.String())
 			}
 		})
 	}

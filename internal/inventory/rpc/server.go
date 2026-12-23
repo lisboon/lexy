@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
@@ -31,12 +32,17 @@ func NewHandler(applyTransactions *application.ApplyTransactionsHandler, getInve
 }
 
 func (s *server) ApplyTransactions(ctx context.Context, request *inventoryv1.ApplyTransactionsRequest) (*inventoryv1.ApplyTransactionsResponse, error) {
+	started := time.Now()
 	results, err := s.applyTransactions.Handle(ctx, toTransactionRequests(request.GetTransactions()))
 	if errors.Is(err, application.ErrInvalidBatchSize) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
 	}
 	if err != nil {
-		s.logger.ErrorContext(ctx, "apply transactions failed", "transactions", len(request.GetTransactions()), "error", err)
+		s.logger.ErrorContext(ctx, "apply transactions failed",
+			"transactions", len(request.GetTransactions()),
+			"first_transaction_id", request.GetTransactions()[0].GetTransactionId(),
+			"duration_ms", time.Since(started).Milliseconds(),
+			"error", err)
 		return nil, connect.NewError(connect.CodeUnavailable, "the batch was not confirmed, send it again")
 	}
 	return &inventoryv1.ApplyTransactionsResponse{Results: toTransactionResults(results)}, nil
@@ -51,8 +57,11 @@ func (s *server) GetInventory(ctx context.Context, request *inventoryv1.GetInven
 	if errors.Is(err, inventory.ErrInvalidPlayerID) || errors.Is(err, application.ErrInvalidPageSize) || errors.Is(err, application.ErrInvalidPageToken) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
 	}
+	if err != nil && errors.Is(ctx.Err(), context.Canceled) {
+		return nil, connect.NewError(connect.CodeCanceled, "the caller canceled the request")
+	}
 	if err != nil {
-		s.logger.ErrorContext(ctx, "get inventory failed", "error", err)
+		s.logger.ErrorContext(ctx, "get inventory failed", "player_id", request.GetPlayerId(), "error", err)
 		return nil, connect.NewError(connect.CodeUnavailable, "the inventory could not be read, try again")
 	}
 	return &inventoryv1.GetInventoryResponse{Items: toItems(page.Stacks), NextPageToken: page.NextPageToken}, nil

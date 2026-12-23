@@ -60,7 +60,7 @@ func run(logger *slog.Logger) error {
 		application.NewGetInventoryHandler(repository),
 		logger,
 	)
-	mux.Handle("/", tokens.Require(handler))
+	mux.Handle("/", tokens.Require(logger, handler))
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 
 	return serve(ctx, logger, newServer(cmp.Or(os.Getenv("LEXY_ADDRESS"), ":8080"), mux))

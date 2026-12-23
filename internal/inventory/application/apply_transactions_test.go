@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/lisboon/lexy/internal/inventory"
 	"github.com/lisboon/lexy/internal/inventory/application"
@@ -78,6 +79,26 @@ func TestApplyTransactionsFinishesWhenCallerIsGone(t *testing.T) {
 
 	if got := repository.ledger.Quantity("player-1", "gold"); got != 5 {
 		t.Fatalf("gold = %d, want 5", got)
+	}
+}
+
+type repositoryFunc func(ctx context.Context) error
+
+func (f repositoryFunc) UpdateLedger(ctx context.Context, _ []inventory.Transaction, _ func(*inventory.Ledger)) error {
+	return f(ctx)
+}
+
+func TestApplyTransactionsHasFiveSeconds(t *testing.T) {
+	handler := application.NewApplyTransactionsHandler(repositoryFunc(func(ctx context.Context) error {
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) > 5*time.Second {
+			t.Errorf("deadline = %v, want at most 5 seconds from now", deadline)
+		}
+		return nil
+	}))
+
+	if _, err := handler.Handle(t.Context(), []application.TransactionRequest{request("1", 5)}); err != nil {
+		t.Fatalf("Handle: %v", err)
 	}
 }
 
