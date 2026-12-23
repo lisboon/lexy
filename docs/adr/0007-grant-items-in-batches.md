@@ -1,10 +1,12 @@
 ---
-status: accepted
+status: superseded by 0010
 date: 2026-12-22
 decision-makers: lisboon
 ---
 
 # Grant items in batches with one result per player
+
+Superseded by [0010](0010-apply-signed-item-changes-in-transactions.md).
 
 ## Context and Problem Statement
 

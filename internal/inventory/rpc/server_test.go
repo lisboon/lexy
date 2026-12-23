@@ -24,14 +24,14 @@ import (
 
 type repositoryFunc func(ctx context.Context, update func(*inventory.Ledger)) error
 
-func (f repositoryFunc) UpdateLedger(ctx context.Context, _ []inventory.Grant, update func(*inventory.Ledger)) error {
+func (f repositoryFunc) UpdateLedger(ctx context.Context, _ []inventory.Transaction, update func(*inventory.Ledger)) error {
 	return f(ctx, update)
 }
 
 func newLedger() *inventory.Ledger {
 	return inventory.NewLedger(
 		make(map[inventory.PlayerID]*inventory.Inventory),
-		make(map[inventory.GrantID]inventory.Grant),
+		make(map[inventory.TransactionID]inventory.Transaction),
 	)
 }
 
@@ -44,7 +44,7 @@ func inMemory() repositoryFunc {
 }
 
 func newHandler(repository application.Repository) http.Handler {
-	return rpc.NewHandler(application.NewGrantItemsHandler(repository), slog.New(slog.DiscardHandler))
+	return rpc.NewHandler(application.NewApplyTransactionsHandler(repository), slog.New(slog.DiscardHandler))
 }
 
 func startServer(t *testing.T, handler http.Handler) *httptest.Server {
@@ -61,16 +61,15 @@ func newClient(server *httptest.Server, options ...connecthttp.Option) inventory
 		connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, options...)))
 }
 
-func gold(grantID, playerID string, quantity int64) *inventoryv1.Grant {
-	return &inventoryv1.Grant{
-		GrantId:  grantID,
-		PlayerId: playerID,
-		Items:    []*inventoryv1.ItemQuantity{{ItemId: "gold", Quantity: quantity}},
-		Reason:   "match_reward",
+func gold(transactionID, playerID string, quantity int64) *inventoryv1.Transaction {
+	return &inventoryv1.Transaction{
+		TransactionId: transactionID,
+		Changes:       []*inventoryv1.Change{{PlayerId: playerID, ItemId: "gold", Quantity: quantity}},
+		Reason:        "match_reward",
 	}
 }
 
-func TestGrantItemsReportsEveryStatus(t *testing.T) {
+func TestApplyTransactionsReportsEveryStatus(t *testing.T) {
 	protocols := map[string][]connecthttp.Option{
 		"connect": nil,
 		"json":    {connecthttp.WithProtoJSON()},
@@ -81,19 +80,20 @@ func TestGrantItemsReportsEveryStatus(t *testing.T) {
 			server := startServer(t, newHandler(inMemory()))
 			client := newClient(server, options...)
 
-			response, err := client.GrantItems(t.Context(), &inventoryv1.GrantItemsRequest{Grants: []*inventoryv1.Grant{
-				gold("1", "a", math.MaxInt64), gold("1", "a", math.MaxInt64), gold("1", "a", 1), gold("2", "a", 1), gold("3", "b", 0),
+			response, err := client.ApplyTransactions(t.Context(), &inventoryv1.ApplyTransactionsRequest{Transactions: []*inventoryv1.Transaction{
+				gold("1", "a", math.MaxInt64), gold("1", "a", math.MaxInt64), gold("1", "a", 1), gold("2", "a", 1), gold("3", "b", -1), gold("4", "b", 0),
 			}})
 			if err != nil {
-				t.Fatalf("GrantItems: %v", err)
+				t.Fatalf("ApplyTransactions: %v", err)
 			}
 
-			want := []inventoryv1.GrantStatus{
-				inventoryv1.GrantStatus_GRANT_STATUS_APPLIED,
-				inventoryv1.GrantStatus_GRANT_STATUS_ALREADY_APPLIED,
-				inventoryv1.GrantStatus_GRANT_STATUS_CONFLICT,
-				inventoryv1.GrantStatus_GRANT_STATUS_QUANTITY_OVERFLOW,
-				inventoryv1.GrantStatus_GRANT_STATUS_INVALID,
+			want := []inventoryv1.TransactionStatus{
+				inventoryv1.TransactionStatus_TRANSACTION_STATUS_APPLIED,
+				inventoryv1.TransactionStatus_TRANSACTION_STATUS_ALREADY_APPLIED,
+				inventoryv1.TransactionStatus_TRANSACTION_STATUS_CONFLICT,
+				inventoryv1.TransactionStatus_TRANSACTION_STATUS_QUANTITY_OVERFLOW,
+				inventoryv1.TransactionStatus_TRANSACTION_STATUS_INSUFFICIENT_QUANTITY,
+				inventoryv1.TransactionStatus_TRANSACTION_STATUS_INVALID,
 			}
 			if len(response.GetResults()) != len(want) {
 				t.Fatalf("got %d results, want %d", len(response.GetResults()), len(want))
@@ -107,12 +107,12 @@ func TestGrantItemsReportsEveryStatus(t *testing.T) {
 	}
 }
 
-func TestGrantItemsAcceptsPlainJSON(t *testing.T) {
+func TestApplyTransactionsAcceptsPlainJSON(t *testing.T) {
 	server := startServer(t, newHandler(inMemory()))
-	body := `{"grants":[{"grantId":"1","playerId":"a","items":[{"itemId":"gold","quantity":5}],"reason":"match_reward"}]}`
+	body := `{"transactions":[{"transactionId":"1","changes":[{"playerId":"a","itemId":"gold","quantity":5}],"reason":"match_reward"}]}`
 
 	response, err := server.Client().Post(
-		server.URL+inventoryv1connect.InventoryServiceGrantItemsProcedure, "application/json", strings.NewReader(body))
+		server.URL+inventoryv1connect.InventoryServiceApplyTransactionsProcedure, "application/json", strings.NewReader(body))
 	if err != nil {
 		t.Fatalf("Post: %v", err)
 	}
@@ -122,32 +122,32 @@ func TestGrantItemsAcceptsPlainJSON(t *testing.T) {
 		t.Fatalf("ReadAll: %v", err)
 	}
 
-	if response.StatusCode != http.StatusOK || !strings.Contains(string(got), "GRANT_STATUS_APPLIED") {
+	if response.StatusCode != http.StatusOK || !strings.Contains(string(got), "TRANSACTION_STATUS_APPLIED") {
 		t.Fatalf("status = %d, body = %s", response.StatusCode, got)
 	}
 }
 
-func TestGrantItemsRejectsWholeCall(t *testing.T) {
+func TestApplyTransactionsRejectsWholeCall(t *testing.T) {
 	failure := errors.New("password of the database")
 	failing := repositoryFunc(func(context.Context, func(*inventory.Ledger)) error { return failure })
 	oversized := gold("1", "a", 1)
 	oversized.Reason = strings.Repeat("a", 5<<20)
 
 	tests := map[string]struct {
-		repository application.Repository
-		grants     []*inventoryv1.Grant
-		want       connect.Code
+		repository   application.Repository
+		transactions []*inventoryv1.Transaction
+		want         connect.Code
 	}{
 		"empty batch":      {inMemory(), nil, connect.CodeInvalidArgument},
-		"oversized body":   {inMemory(), []*inventoryv1.Grant{oversized}, connect.CodeResourceExhausted},
-		"database failure": {failing, []*inventoryv1.Grant{gold("1", "a", 1)}, connect.CodeUnavailable},
+		"oversized body":   {inMemory(), []*inventoryv1.Transaction{oversized}, connect.CodeResourceExhausted},
+		"database failure": {failing, []*inventoryv1.Transaction{gold("1", "a", 1)}, connect.CodeUnavailable},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			server := startServer(t, newHandler(test.repository))
 			client := newClient(server)
 
-			_, err := client.GrantItems(t.Context(), &inventoryv1.GrantItemsRequest{Grants: test.grants})
+			_, err := client.ApplyTransactions(t.Context(), &inventoryv1.ApplyTransactionsRequest{Transactions: test.transactions})
 
 			if connect.CodeOf(err) != test.want {
 				t.Fatalf("err = %v, want code %v", err, test.want)
@@ -159,7 +159,7 @@ func TestGrantItemsRejectsWholeCall(t *testing.T) {
 	}
 }
 
-func TestGrantItemsFinishesAfterCallerDisconnects(t *testing.T) {
+func TestApplyTransactionsFinishesAfterCallerDisconnects(t *testing.T) {
 	protocols := map[string][]connecthttp.Option{
 		"connect": nil,
 		"grpc":    {connecthttp.WithGRPC()},
@@ -188,7 +188,7 @@ func TestGrantItemsFinishesAfterCallerDisconnects(t *testing.T) {
 				disconnect()
 			}()
 
-			if _, err := client.GrantItems(ctx, &inventoryv1.GrantItemsRequest{Grants: []*inventoryv1.Grant{gold("1", "a", 5)}}); connect.CodeOf(err) != connect.CodeCanceled {
+			if _, err := client.ApplyTransactions(ctx, &inventoryv1.ApplyTransactionsRequest{Transactions: []*inventoryv1.Transaction{gold("1", "a", 5)}}); connect.CodeOf(err) != connect.CodeCanceled {
 				t.Fatalf("err = %v, want code %v", err, connect.CodeCanceled)
 			}
 

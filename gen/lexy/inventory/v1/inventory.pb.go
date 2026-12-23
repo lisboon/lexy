@@ -21,85 +21,88 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type GrantStatus int32
+type TransactionStatus int32
 
 const (
-	GrantStatus_GRANT_STATUS_UNSPECIFIED       GrantStatus = 0
-	GrantStatus_GRANT_STATUS_APPLIED           GrantStatus = 1
-	GrantStatus_GRANT_STATUS_ALREADY_APPLIED   GrantStatus = 2
-	GrantStatus_GRANT_STATUS_INVALID           GrantStatus = 3
-	GrantStatus_GRANT_STATUS_CONFLICT          GrantStatus = 4
-	GrantStatus_GRANT_STATUS_QUANTITY_OVERFLOW GrantStatus = 5
+	TransactionStatus_TRANSACTION_STATUS_UNSPECIFIED           TransactionStatus = 0
+	TransactionStatus_TRANSACTION_STATUS_APPLIED               TransactionStatus = 1
+	TransactionStatus_TRANSACTION_STATUS_ALREADY_APPLIED       TransactionStatus = 2
+	TransactionStatus_TRANSACTION_STATUS_INVALID               TransactionStatus = 3
+	TransactionStatus_TRANSACTION_STATUS_CONFLICT              TransactionStatus = 4
+	TransactionStatus_TRANSACTION_STATUS_INSUFFICIENT_QUANTITY TransactionStatus = 5
+	TransactionStatus_TRANSACTION_STATUS_QUANTITY_OVERFLOW     TransactionStatus = 6
 )
 
-// Enum value maps for GrantStatus.
+// Enum value maps for TransactionStatus.
 var (
-	GrantStatus_name = map[int32]string{
-		0: "GRANT_STATUS_UNSPECIFIED",
-		1: "GRANT_STATUS_APPLIED",
-		2: "GRANT_STATUS_ALREADY_APPLIED",
-		3: "GRANT_STATUS_INVALID",
-		4: "GRANT_STATUS_CONFLICT",
-		5: "GRANT_STATUS_QUANTITY_OVERFLOW",
+	TransactionStatus_name = map[int32]string{
+		0: "TRANSACTION_STATUS_UNSPECIFIED",
+		1: "TRANSACTION_STATUS_APPLIED",
+		2: "TRANSACTION_STATUS_ALREADY_APPLIED",
+		3: "TRANSACTION_STATUS_INVALID",
+		4: "TRANSACTION_STATUS_CONFLICT",
+		5: "TRANSACTION_STATUS_INSUFFICIENT_QUANTITY",
+		6: "TRANSACTION_STATUS_QUANTITY_OVERFLOW",
 	}
-	GrantStatus_value = map[string]int32{
-		"GRANT_STATUS_UNSPECIFIED":       0,
-		"GRANT_STATUS_APPLIED":           1,
-		"GRANT_STATUS_ALREADY_APPLIED":   2,
-		"GRANT_STATUS_INVALID":           3,
-		"GRANT_STATUS_CONFLICT":          4,
-		"GRANT_STATUS_QUANTITY_OVERFLOW": 5,
+	TransactionStatus_value = map[string]int32{
+		"TRANSACTION_STATUS_UNSPECIFIED":           0,
+		"TRANSACTION_STATUS_APPLIED":               1,
+		"TRANSACTION_STATUS_ALREADY_APPLIED":       2,
+		"TRANSACTION_STATUS_INVALID":               3,
+		"TRANSACTION_STATUS_CONFLICT":              4,
+		"TRANSACTION_STATUS_INSUFFICIENT_QUANTITY": 5,
+		"TRANSACTION_STATUS_QUANTITY_OVERFLOW":     6,
 	}
 )
 
-func (x GrantStatus) Enum() *GrantStatus {
-	p := new(GrantStatus)
+func (x TransactionStatus) Enum() *TransactionStatus {
+	p := new(TransactionStatus)
 	*p = x
 	return p
 }
 
-func (x GrantStatus) String() string {
+func (x TransactionStatus) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (GrantStatus) Descriptor() protoreflect.EnumDescriptor {
+func (TransactionStatus) Descriptor() protoreflect.EnumDescriptor {
 	return file_lexy_inventory_v1_inventory_proto_enumTypes[0].Descriptor()
 }
 
-func (GrantStatus) Type() protoreflect.EnumType {
+func (TransactionStatus) Type() protoreflect.EnumType {
 	return &file_lexy_inventory_v1_inventory_proto_enumTypes[0]
 }
 
-func (x GrantStatus) Number() protoreflect.EnumNumber {
+func (x TransactionStatus) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use GrantStatus.Descriptor instead.
-func (GrantStatus) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use TransactionStatus.Descriptor instead.
+func (TransactionStatus) EnumDescriptor() ([]byte, []int) {
 	return file_lexy_inventory_v1_inventory_proto_rawDescGZIP(), []int{0}
 }
 
-type GrantItemsRequest struct {
+type ApplyTransactionsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Grants        []*Grant               `protobuf:"bytes,1,rep,name=grants,proto3" json:"grants,omitempty"`
+	Transactions  []*Transaction         `protobuf:"bytes,1,rep,name=transactions,proto3" json:"transactions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GrantItemsRequest) Reset() {
-	*x = GrantItemsRequest{}
+func (x *ApplyTransactionsRequest) Reset() {
+	*x = ApplyTransactionsRequest{}
 	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GrantItemsRequest) String() string {
+func (x *ApplyTransactionsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GrantItemsRequest) ProtoMessage() {}
+func (*ApplyTransactionsRequest) ProtoMessage() {}
 
-func (x *GrantItemsRequest) ProtoReflect() protoreflect.Message {
+func (x *ApplyTransactionsRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -111,43 +114,42 @@ func (x *GrantItemsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GrantItemsRequest.ProtoReflect.Descriptor instead.
-func (*GrantItemsRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ApplyTransactionsRequest.ProtoReflect.Descriptor instead.
+func (*ApplyTransactionsRequest) Descriptor() ([]byte, []int) {
 	return file_lexy_inventory_v1_inventory_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *GrantItemsRequest) GetGrants() []*Grant {
+func (x *ApplyTransactionsRequest) GetTransactions() []*Transaction {
 	if x != nil {
-		return x.Grants
+		return x.Transactions
 	}
 	return nil
 }
 
-type Grant struct {
+type Transaction struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	GrantId       string                 `protobuf:"bytes,1,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
-	PlayerId      string                 `protobuf:"bytes,2,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
-	Items         []*ItemQuantity        `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
-	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
-	Metadata      map[string]string      `protobuf:"bytes,5,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	TransactionId string                 `protobuf:"bytes,1,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"`
+	Changes       []*Change              `protobuf:"bytes,2,rep,name=changes,proto3" json:"changes,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Metadata      map[string]string      `protobuf:"bytes,4,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Grant) Reset() {
-	*x = Grant{}
+func (x *Transaction) Reset() {
+	*x = Transaction{}
 	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Grant) String() string {
+func (x *Transaction) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Grant) ProtoMessage() {}
+func (*Transaction) ProtoMessage() {}
 
-func (x *Grant) ProtoReflect() protoreflect.Message {
+func (x *Transaction) ProtoReflect() protoreflect.Message {
 	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -159,68 +161,62 @@ func (x *Grant) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Grant.ProtoReflect.Descriptor instead.
-func (*Grant) Descriptor() ([]byte, []int) {
+// Deprecated: Use Transaction.ProtoReflect.Descriptor instead.
+func (*Transaction) Descriptor() ([]byte, []int) {
 	return file_lexy_inventory_v1_inventory_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *Grant) GetGrantId() string {
+func (x *Transaction) GetTransactionId() string {
 	if x != nil {
-		return x.GrantId
+		return x.TransactionId
 	}
 	return ""
 }
 
-func (x *Grant) GetPlayerId() string {
+func (x *Transaction) GetChanges() []*Change {
 	if x != nil {
-		return x.PlayerId
-	}
-	return ""
-}
-
-func (x *Grant) GetItems() []*ItemQuantity {
-	if x != nil {
-		return x.Items
+		return x.Changes
 	}
 	return nil
 }
 
-func (x *Grant) GetReason() string {
+func (x *Transaction) GetReason() string {
 	if x != nil {
 		return x.Reason
 	}
 	return ""
 }
 
-func (x *Grant) GetMetadata() map[string]string {
+func (x *Transaction) GetMetadata() map[string]string {
 	if x != nil {
 		return x.Metadata
 	}
 	return nil
 }
 
-type ItemQuantity struct {
+type Change struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ItemId        string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
-	Quantity      int64                  `protobuf:"varint,2,opt,name=quantity,proto3" json:"quantity,omitempty"`
+	PlayerId      string                 `protobuf:"bytes,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	ItemId        string                 `protobuf:"bytes,2,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Quantity      int64                  `protobuf:"varint,3,opt,name=quantity,proto3" json:"quantity,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ItemQuantity) Reset() {
-	*x = ItemQuantity{}
+func (x *Change) Reset() {
+	*x = Change{}
 	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ItemQuantity) String() string {
+func (x *Change) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ItemQuantity) ProtoMessage() {}
+func (*Change) ProtoMessage() {}
 
-func (x *ItemQuantity) ProtoReflect() protoreflect.Message {
+func (x *Change) ProtoReflect() protoreflect.Message {
 	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -232,46 +228,53 @@ func (x *ItemQuantity) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ItemQuantity.ProtoReflect.Descriptor instead.
-func (*ItemQuantity) Descriptor() ([]byte, []int) {
+// Deprecated: Use Change.ProtoReflect.Descriptor instead.
+func (*Change) Descriptor() ([]byte, []int) {
 	return file_lexy_inventory_v1_inventory_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *ItemQuantity) GetItemId() string {
+func (x *Change) GetPlayerId() string {
+	if x != nil {
+		return x.PlayerId
+	}
+	return ""
+}
+
+func (x *Change) GetItemId() string {
 	if x != nil {
 		return x.ItemId
 	}
 	return ""
 }
 
-func (x *ItemQuantity) GetQuantity() int64 {
+func (x *Change) GetQuantity() int64 {
 	if x != nil {
 		return x.Quantity
 	}
 	return 0
 }
 
-type GrantItemsResponse struct {
+type ApplyTransactionsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Results       []*GrantResult         `protobuf:"bytes,1,rep,name=results,proto3" json:"results,omitempty"`
+	Results       []*TransactionResult   `protobuf:"bytes,1,rep,name=results,proto3" json:"results,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GrantItemsResponse) Reset() {
-	*x = GrantItemsResponse{}
+func (x *ApplyTransactionsResponse) Reset() {
+	*x = ApplyTransactionsResponse{}
 	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GrantItemsResponse) String() string {
+func (x *ApplyTransactionsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GrantItemsResponse) ProtoMessage() {}
+func (*ApplyTransactionsResponse) ProtoMessage() {}
 
-func (x *GrantItemsResponse) ProtoReflect() protoreflect.Message {
+func (x *ApplyTransactionsResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -283,41 +286,41 @@ func (x *GrantItemsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GrantItemsResponse.ProtoReflect.Descriptor instead.
-func (*GrantItemsResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ApplyTransactionsResponse.ProtoReflect.Descriptor instead.
+func (*ApplyTransactionsResponse) Descriptor() ([]byte, []int) {
 	return file_lexy_inventory_v1_inventory_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *GrantItemsResponse) GetResults() []*GrantResult {
+func (x *ApplyTransactionsResponse) GetResults() []*TransactionResult {
 	if x != nil {
 		return x.Results
 	}
 	return nil
 }
 
-type GrantResult struct {
+type TransactionResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	GrantId       string                 `protobuf:"bytes,1,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
-	Status        GrantStatus            `protobuf:"varint,2,opt,name=status,proto3,enum=lexy.inventory.v1.GrantStatus" json:"status,omitempty"`
+	TransactionId string                 `protobuf:"bytes,1,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"`
+	Status        TransactionStatus      `protobuf:"varint,2,opt,name=status,proto3,enum=lexy.inventory.v1.TransactionStatus" json:"status,omitempty"`
 	Message       string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GrantResult) Reset() {
-	*x = GrantResult{}
+func (x *TransactionResult) Reset() {
+	*x = TransactionResult{}
 	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GrantResult) String() string {
+func (x *TransactionResult) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GrantResult) ProtoMessage() {}
+func (*TransactionResult) ProtoMessage() {}
 
-func (x *GrantResult) ProtoReflect() protoreflect.Message {
+func (x *TransactionResult) ProtoReflect() protoreflect.Message {
 	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -329,26 +332,26 @@ func (x *GrantResult) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GrantResult.ProtoReflect.Descriptor instead.
-func (*GrantResult) Descriptor() ([]byte, []int) {
+// Deprecated: Use TransactionResult.ProtoReflect.Descriptor instead.
+func (*TransactionResult) Descriptor() ([]byte, []int) {
 	return file_lexy_inventory_v1_inventory_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *GrantResult) GetGrantId() string {
+func (x *TransactionResult) GetTransactionId() string {
 	if x != nil {
-		return x.GrantId
+		return x.TransactionId
 	}
 	return ""
 }
 
-func (x *GrantResult) GetStatus() GrantStatus {
+func (x *TransactionResult) GetStatus() TransactionStatus {
 	if x != nil {
 		return x.Status
 	}
-	return GrantStatus_GRANT_STATUS_UNSPECIFIED
+	return TransactionStatus_TRANSACTION_STATUS_UNSPECIFIED
 }
 
-func (x *GrantResult) GetMessage() string {
+func (x *TransactionResult) GetMessage() string {
 	if x != nil {
 		return x.Message
 	}
@@ -359,37 +362,37 @@ var File_lexy_inventory_v1_inventory_proto protoreflect.FileDescriptor
 
 const file_lexy_inventory_v1_inventory_proto_rawDesc = "" +
 	"\n" +
-	"!lexy/inventory/v1/inventory.proto\x12\x11lexy.inventory.v1\"E\n" +
-	"\x11GrantItemsRequest\x120\n" +
-	"\x06grants\x18\x01 \x03(\v2\x18.lexy.inventory.v1.GrantR\x06grants\"\x8f\x02\n" +
-	"\x05Grant\x12\x19\n" +
-	"\bgrant_id\x18\x01 \x01(\tR\agrantId\x12\x1b\n" +
-	"\tplayer_id\x18\x02 \x01(\tR\bplayerId\x125\n" +
-	"\x05items\x18\x03 \x03(\v2\x1f.lexy.inventory.v1.ItemQuantityR\x05items\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\x12B\n" +
-	"\bmetadata\x18\x05 \x03(\v2&.lexy.inventory.v1.Grant.MetadataEntryR\bmetadata\x1a;\n" +
+	"!lexy/inventory/v1/inventory.proto\x12\x11lexy.inventory.v1\"^\n" +
+	"\x18ApplyTransactionsRequest\x12B\n" +
+	"\ftransactions\x18\x01 \x03(\v2\x1e.lexy.inventory.v1.TransactionR\ftransactions\"\x88\x02\n" +
+	"\vTransaction\x12%\n" +
+	"\x0etransaction_id\x18\x01 \x01(\tR\rtransactionId\x123\n" +
+	"\achanges\x18\x02 \x03(\v2\x19.lexy.inventory.v1.ChangeR\achanges\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12H\n" +
+	"\bmetadata\x18\x04 \x03(\v2,.lexy.inventory.v1.Transaction.MetadataEntryR\bmetadata\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"C\n" +
-	"\fItemQuantity\x12\x17\n" +
-	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x1a\n" +
-	"\bquantity\x18\x02 \x01(\x03R\bquantity\"N\n" +
-	"\x12GrantItemsResponse\x128\n" +
-	"\aresults\x18\x01 \x03(\v2\x1e.lexy.inventory.v1.GrantResultR\aresults\"z\n" +
-	"\vGrantResult\x12\x19\n" +
-	"\bgrant_id\x18\x01 \x01(\tR\agrantId\x126\n" +
-	"\x06status\x18\x02 \x01(\x0e2\x1e.lexy.inventory.v1.GrantStatusR\x06status\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage*\xc0\x01\n" +
-	"\vGrantStatus\x12\x1c\n" +
-	"\x18GRANT_STATUS_UNSPECIFIED\x10\x00\x12\x18\n" +
-	"\x14GRANT_STATUS_APPLIED\x10\x01\x12 \n" +
-	"\x1cGRANT_STATUS_ALREADY_APPLIED\x10\x02\x12\x18\n" +
-	"\x14GRANT_STATUS_INVALID\x10\x03\x12\x19\n" +
-	"\x15GRANT_STATUS_CONFLICT\x10\x04\x12\"\n" +
-	"\x1eGRANT_STATUS_QUANTITY_OVERFLOW\x10\x052r\n" +
-	"\x10InventoryService\x12^\n" +
-	"\n" +
-	"GrantItems\x12$.lexy.inventory.v1.GrantItemsRequest\x1a%.lexy.inventory.v1.GrantItemsResponse\"\x03\x90\x02\x02B\xc8\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"Z\n" +
+	"\x06Change\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\tR\bplayerId\x12\x17\n" +
+	"\aitem_id\x18\x02 \x01(\tR\x06itemId\x12\x1a\n" +
+	"\bquantity\x18\x03 \x01(\x03R\bquantity\"[\n" +
+	"\x19ApplyTransactionsResponse\x12>\n" +
+	"\aresults\x18\x01 \x03(\v2$.lexy.inventory.v1.TransactionResultR\aresults\"\x92\x01\n" +
+	"\x11TransactionResult\x12%\n" +
+	"\x0etransaction_id\x18\x01 \x01(\tR\rtransactionId\x12<\n" +
+	"\x06status\x18\x02 \x01(\x0e2$.lexy.inventory.v1.TransactionStatusR\x06status\x12\x18\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage*\x98\x02\n" +
+	"\x11TransactionStatus\x12\"\n" +
+	"\x1eTRANSACTION_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aTRANSACTION_STATUS_APPLIED\x10\x01\x12&\n" +
+	"\"TRANSACTION_STATUS_ALREADY_APPLIED\x10\x02\x12\x1e\n" +
+	"\x1aTRANSACTION_STATUS_INVALID\x10\x03\x12\x1f\n" +
+	"\x1bTRANSACTION_STATUS_CONFLICT\x10\x04\x12,\n" +
+	"(TRANSACTION_STATUS_INSUFFICIENT_QUANTITY\x10\x05\x12(\n" +
+	"$TRANSACTION_STATUS_QUANTITY_OVERFLOW\x10\x062\x87\x01\n" +
+	"\x10InventoryService\x12s\n" +
+	"\x11ApplyTransactions\x12+.lexy.inventory.v1.ApplyTransactionsRequest\x1a,.lexy.inventory.v1.ApplyTransactionsResponse\"\x03\x90\x02\x02B\xc8\x01\n" +
 	"\x15com.lexy.inventory.v1B\x0eInventoryProtoP\x01Z9github.com/lisboon/lexy/gen/lexy/inventory/v1;inventoryv1\xa2\x02\x03LIX\xaa\x02\x11Lexy.Inventory.V1\xca\x02\x11Lexy\\Inventory\\V1\xe2\x02\x1dLexy\\Inventory\\V1\\GPBMetadata\xea\x02\x13Lexy::Inventory::V1b\x06proto3"
 
 var (
@@ -407,22 +410,22 @@ func file_lexy_inventory_v1_inventory_proto_rawDescGZIP() []byte {
 var file_lexy_inventory_v1_inventory_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_lexy_inventory_v1_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_lexy_inventory_v1_inventory_proto_goTypes = []any{
-	(GrantStatus)(0),           // 0: lexy.inventory.v1.GrantStatus
-	(*GrantItemsRequest)(nil),  // 1: lexy.inventory.v1.GrantItemsRequest
-	(*Grant)(nil),              // 2: lexy.inventory.v1.Grant
-	(*ItemQuantity)(nil),       // 3: lexy.inventory.v1.ItemQuantity
-	(*GrantItemsResponse)(nil), // 4: lexy.inventory.v1.GrantItemsResponse
-	(*GrantResult)(nil),        // 5: lexy.inventory.v1.GrantResult
-	nil,                        // 6: lexy.inventory.v1.Grant.MetadataEntry
+	(TransactionStatus)(0),            // 0: lexy.inventory.v1.TransactionStatus
+	(*ApplyTransactionsRequest)(nil),  // 1: lexy.inventory.v1.ApplyTransactionsRequest
+	(*Transaction)(nil),               // 2: lexy.inventory.v1.Transaction
+	(*Change)(nil),                    // 3: lexy.inventory.v1.Change
+	(*ApplyTransactionsResponse)(nil), // 4: lexy.inventory.v1.ApplyTransactionsResponse
+	(*TransactionResult)(nil),         // 5: lexy.inventory.v1.TransactionResult
+	nil,                               // 6: lexy.inventory.v1.Transaction.MetadataEntry
 }
 var file_lexy_inventory_v1_inventory_proto_depIdxs = []int32{
-	2, // 0: lexy.inventory.v1.GrantItemsRequest.grants:type_name -> lexy.inventory.v1.Grant
-	3, // 1: lexy.inventory.v1.Grant.items:type_name -> lexy.inventory.v1.ItemQuantity
-	6, // 2: lexy.inventory.v1.Grant.metadata:type_name -> lexy.inventory.v1.Grant.MetadataEntry
-	5, // 3: lexy.inventory.v1.GrantItemsResponse.results:type_name -> lexy.inventory.v1.GrantResult
-	0, // 4: lexy.inventory.v1.GrantResult.status:type_name -> lexy.inventory.v1.GrantStatus
-	1, // 5: lexy.inventory.v1.InventoryService.GrantItems:input_type -> lexy.inventory.v1.GrantItemsRequest
-	4, // 6: lexy.inventory.v1.InventoryService.GrantItems:output_type -> lexy.inventory.v1.GrantItemsResponse
+	2, // 0: lexy.inventory.v1.ApplyTransactionsRequest.transactions:type_name -> lexy.inventory.v1.Transaction
+	3, // 1: lexy.inventory.v1.Transaction.changes:type_name -> lexy.inventory.v1.Change
+	6, // 2: lexy.inventory.v1.Transaction.metadata:type_name -> lexy.inventory.v1.Transaction.MetadataEntry
+	5, // 3: lexy.inventory.v1.ApplyTransactionsResponse.results:type_name -> lexy.inventory.v1.TransactionResult
+	0, // 4: lexy.inventory.v1.TransactionResult.status:type_name -> lexy.inventory.v1.TransactionStatus
+	1, // 5: lexy.inventory.v1.InventoryService.ApplyTransactions:input_type -> lexy.inventory.v1.ApplyTransactionsRequest
+	4, // 6: lexy.inventory.v1.InventoryService.ApplyTransactions:output_type -> lexy.inventory.v1.ApplyTransactionsResponse
 	6, // [6:7] is the sub-list for method output_type
 	5, // [5:6] is the sub-list for method input_type
 	5, // [5:5] is the sub-list for extension type_name

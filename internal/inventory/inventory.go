@@ -1,6 +1,10 @@
 package inventory
 
-import "math"
+import (
+	"maps"
+	"math"
+	"slices"
+)
 
 type Inventory struct {
 	playerID PlayerID
@@ -19,17 +23,21 @@ func (i *Inventory) Quantity(itemID ItemID) int64 {
 	return i.stacks[itemID]
 }
 
-func (i *Inventory) Apply(grant Grant) error {
-	if grant.playerID != i.playerID {
+func (i *Inventory) Apply(transaction Transaction) error {
+	if transaction.playerID != i.playerID {
 		return ErrPlayerMismatch
 	}
-	for _, item := range grant.items {
-		if i.stacks[item.ID] > math.MaxInt64-item.Quantity {
+	for _, itemID := range slices.Sorted(maps.Keys(transaction.quantities)) {
+		owned, quantity := i.stacks[itemID], transaction.quantities[itemID]
+		if quantity < -owned {
+			return ErrInsufficientQuantity
+		}
+		if quantity > math.MaxInt64-owned {
 			return ErrQuantityOverflow
 		}
 	}
-	for _, item := range grant.items {
-		i.stacks[item.ID] += item.Quantity
+	for itemID, quantity := range transaction.quantities {
+		i.stacks[itemID] += quantity
 	}
 	return nil
 }

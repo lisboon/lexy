@@ -35,7 +35,7 @@ Lexy is the backend a multiplayer game needs around its game servers: player inv
 Game client ──HTTP/JSON (Connect)──► Lexy services
                                        ├── matchmaking   queue and tickets
                                        ├── session       asks Agones for a game server
-Game server ──service token───────────►└── inventory     items and idempotent grants
+Game server ──service token───────────►└── inventory     items and idempotent transactions
                                               │
                                  events ── NATS JetStream ──► subscribers
 
@@ -62,20 +62,29 @@ cd lexy
 docker compose up -d
 ```
 
-Then grant an item, as a game server would:
+Then give a player some wood, as a game server would:
 
 ```bash
-curl http://localhost:8080/lexy.inventory.v1.InventoryService/GrantItems \
+curl http://localhost:8080/lexy.inventory.v1.InventoryService/ApplyTransactions \
   -H "Authorization: Bearer local-development-token-never-use-it-elsewhere" \
   -H "Content-Type: application/json" \
-  -d '{"grants":[{"grantId":"match-1-player-1","playerId":"player-1","items":[{"itemId":"gold","quantity":50}],"reason":"match_reward"}]}'
+  -d '{"transactions":[{"transactionId":"match-1-player-1","reason":"match_reward","changes":[{"playerId":"player-1","itemId":"wood","quantity":10}]}]}'
 ```
 
 ```json
-{"results":[{"grantId":"match-1-player-1","status":"GRANT_STATUS_APPLIED"}]}
+{"results":[{"transactionId":"match-1-player-1","status":"TRANSACTION_STATUS_APPLIED"}]}
 ```
 
-Sending it again returns `GRANT_STATUS_ALREADY_APPLIED` and adds nothing.
+Sending it again returns `TRANSACTION_STATUS_ALREADY_APPLIED` and changes nothing. An id is protected this way for 30 days.
+
+A negative quantity removes. This transaction exchanges the wood for a sword, or does nothing if the player has less than 10:
+
+```json
+{"transactionId":"craft-1","reason":"craft","changes":[
+  {"playerId":"player-1","itemId":"wood","quantity":-10},
+  {"playerId":"player-1","itemId":"sword","quantity":1}
+]}
+```
 
 | Command                        | Effect                                                              |
 | ------------------------------ | ------------------------------------------------------------------- |

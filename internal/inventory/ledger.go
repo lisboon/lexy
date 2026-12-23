@@ -2,37 +2,37 @@ package inventory
 
 type Ledger struct {
 	inventories map[PlayerID]*Inventory
-	recorded    map[GrantID]Grant
-	accepted    []Grant
+	recorded    map[TransactionID]Transaction
+	accepted    []Transaction
 }
 
-func NewLedger(inventories map[PlayerID]*Inventory, recorded map[GrantID]Grant) *Ledger {
+func NewLedger(inventories map[PlayerID]*Inventory, recorded map[TransactionID]Transaction) *Ledger {
 	return &Ledger{inventories: inventories, recorded: recorded}
 }
 
-func (l *Ledger) Apply(grant Grant) error {
-	if recorded, ok := l.recorded[grant.id]; ok {
-		if recorded.Equal(grant) {
-			return ErrGrantAlreadyApplied
+func (l *Ledger) Apply(transaction Transaction) error {
+	if recorded, ok := l.recorded[transaction.id]; ok {
+		if recorded.Equal(transaction) {
+			return ErrTransactionAlreadyApplied
 		}
-		return ErrGrantConflict
+		return ErrTransactionConflict
 	}
 
-	inv, ok := l.inventories[grant.playerID]
+	inv, ok := l.inventories[transaction.playerID]
 	if !ok {
-		inv = NewInventory(grant.playerID)
-		l.inventories[grant.playerID] = inv
+		inv = NewInventory(transaction.playerID)
+		l.inventories[transaction.playerID] = inv
 	}
-	if err := inv.Apply(grant); err != nil {
+	if err := inv.Apply(transaction); err != nil {
 		return err
 	}
 
-	l.recorded[grant.id] = grant
-	l.accepted = append(l.accepted, grant)
+	l.recorded[transaction.id] = transaction
+	l.accepted = append(l.accepted, transaction)
 	return nil
 }
 
-func (l *Ledger) Accepted() []Grant {
+func (l *Ledger) Accepted() []Transaction {
 	return l.accepted
 }
 

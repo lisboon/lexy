@@ -62,25 +62,24 @@ func run(m *testing.M) (code int, err error) {
 	return m.Run(), nil
 }
 
-func newHandler(t *testing.T) *application.GrantItemsHandler {
+func newHandler(t *testing.T) *application.ApplyTransactionsHandler {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), "TRUNCATE inventories CASCADE"); err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
-	return application.NewGrantItemsHandler(postgres.NewRepository(pool))
+	return application.NewApplyTransactionsHandler(postgres.NewRepository(pool))
 }
 
-func gold(grantID, playerID string, quantity int64) application.GrantRequest {
-	return application.GrantRequest{
-		GrantID:  grantID,
-		PlayerID: playerID,
-		Items:    []inventory.Item{{ID: "gold", Quantity: quantity}},
-		Reason:   "match_reward",
-		Metadata: map[string]string{"match_id": "123"},
+func gold(transactionID, playerID string, quantity int64) application.TransactionRequest {
+	return application.TransactionRequest{
+		TransactionID: transactionID,
+		Changes:       []inventory.Change{{PlayerID: inventory.PlayerID(playerID), ItemID: "gold", Quantity: quantity}},
+		Reason:        "match_reward",
+		Metadata:      map[string]string{"match_id": "123"},
 	}
 }
 
-func handle(t *testing.T, handler *application.GrantItemsHandler, requests ...application.GrantRequest) []error {
+func handle(t *testing.T, handler *application.ApplyTransactionsHandler, requests ...application.TransactionRequest) []error {
 	t.Helper()
 	results, err := handler.Handle(t.Context(), requests)
 	if err != nil {
@@ -110,7 +109,7 @@ func assertGold(t *testing.T, playerID string, want int64) {
 	}
 }
 
-func TestRejectedGrantDoesNotAffectTheBatch(t *testing.T) {
+func TestRejectedTransactionDoesNotAffectTheBatch(t *testing.T) {
 	handler := newHandler(t)
 	handle(t, handler, gold("full", "b", math.MaxInt64))
 
@@ -122,19 +121,19 @@ func TestRejectedGrantDoesNotAffectTheBatch(t *testing.T) {
 	assertGold(t, "a", 1)
 	assertGold(t, "b", math.MaxInt64)
 	assertGold(t, "c", 1)
-	if got := queryInt(t, "SELECT count(*) FROM grants WHERE id = $1", "2"); got != 0 {
-		t.Fatalf("recorded rejected grants = %d, want 0", got)
+	if got := queryInt(t, "SELECT count(*) FROM transactions WHERE id = $1", "2"); got != 0 {
+		t.Fatalf("recorded rejected transactions = %d, want 0", got)
 	}
 }
 
 func TestReplayedBatchIsAppliedOnce(t *testing.T) {
 	handler := newHandler(t)
-	batch := []application.GrantRequest{gold("1", "a", 2), gold("2", "a", 3), gold("3", "b", math.MaxInt64)}
+	batch := []application.TransactionRequest{gold("1", "a", 2), gold("2", "a", 3), gold("3", "b", math.MaxInt64)}
 	handle(t, handler, batch...)
 
 	for i, err := range handle(t, handler, batch...) {
-		if !errors.Is(err, inventory.ErrGrantAlreadyApplied) {
-			t.Errorf("errs[%d] = %v, want %v", i, err, inventory.ErrGrantAlreadyApplied)
+		if !errors.Is(err, inventory.ErrTransactionAlreadyApplied) {
+			t.Errorf("errs[%d] = %v, want %v", i, err, inventory.ErrTransactionAlreadyApplied)
 		}
 	}
 
@@ -142,15 +141,15 @@ func TestReplayedBatchIsAppliedOnce(t *testing.T) {
 	assertGold(t, "b", math.MaxInt64)
 }
 
-func TestReusedGrantIDIsRejected(t *testing.T) {
+func TestReusedTransactionIDIsRejected(t *testing.T) {
 	handler := newHandler(t)
 	handle(t, handler, gold("1", "a", 1))
 	otherReason := gold("1", "a", 1)
 	otherReason.Reason = "chest_opened"
 
 	for i, err := range handle(t, handler, gold("1", "b", 1), gold("1", "a", 2), otherReason) {
-		if !errors.Is(err, inventory.ErrGrantConflict) {
-			t.Errorf("errs[%d] = %v, want %v", i, err, inventory.ErrGrantConflict)
+		if !errors.Is(err, inventory.ErrTransactionConflict) {
+			t.Errorf("errs[%d] = %v, want %v", i, err, inventory.ErrTransactionConflict)
 		}
 	}
 
@@ -158,7 +157,7 @@ func TestReusedGrantIDIsRejected(t *testing.T) {
 	assertGold(t, "b", 0)
 }
 
-func TestRejectedGrantLeavesNoInventory(t *testing.T) {
+func TestRejectedTransactionLeavesNoInventory(t *testing.T) {
 	handler := newHandler(t)
 	handle(t, handler, gold("1", "a", 1))
 
@@ -171,15 +170,61 @@ func TestRejectedGrantLeavesNoInventory(t *testing.T) {
 	assertGold(t, "c", 1)
 }
 
-func TestGrantRecordsItsOrigin(t *testing.T) {
+func TestTransactionIsRecorded(t *testing.T) {
 	handler := newHandler(t)
 	handle(t, handler, gold("1", "a", 1))
 
-	got := queryInt(t, "SELECT count(*) FROM grants WHERE id = $1 AND reason = 'match_reward' AND metadata = '{\"match_id\": \"123\"}'", "1")
+	got := queryInt(t, "SELECT count(*) FROM transactions WHERE id = $1 AND player_id = 'a' AND quantities = '{\"gold\": 1}' AND reason = 'match_reward' AND metadata = '{\"match_id\": \"123\"}'", "1")
 
 	if got != 1 {
-		t.Fatalf("grants with origin = %d, want 1", got)
+		t.Fatalf("matching transactions = %d, want 1", got)
 	}
+}
+
+func TestSpentStackIsRemoved(t *testing.T) {
+	handler := newHandler(t)
+	handle(t, handler, gold("1", "a", 5), gold("2", "b", 5))
+
+	errs := handle(t, handler, gold("3", "a", -5), gold("4", "b", -6), gold("5", "c", 1), gold("6", "c", -1))
+
+	if errs[0] != nil || !errors.Is(errs[1], inventory.ErrInsufficientQuantity) || errs[2] != nil || errs[3] != nil {
+		t.Fatalf("errs = %v, want only the second to lack items", errs)
+	}
+	assertGold(t, "b", 5)
+	if got := queryInt(t, "SELECT count(*) FROM stacks WHERE player_id <> 'b'"); got != 0 {
+		t.Fatalf("empty stacks = %d, want 0", got)
+	}
+}
+
+func TestConcurrentSpendingNeverExceedsTheStack(t *testing.T) {
+	const callers, stock = 40, 15
+	handler := newHandler(t)
+	handle(t, handler, gold("stock", "a", stock))
+	outcomes := make(chan error, callers)
+
+	for caller := range callers {
+		go func() {
+			results, err := handler.Handle(t.Context(), []application.TransactionRequest{gold(fmt.Sprint(caller), "a", -1)})
+			for _, result := range results {
+				err = errors.Join(err, result.Err)
+			}
+			outcomes <- err
+		}()
+	}
+	spent := 0
+	for range callers {
+		switch err := <-outcomes; {
+		case err == nil:
+			spent++
+		case !errors.Is(err, inventory.ErrInsufficientQuantity):
+			t.Errorf("err = %v, want %v", err, inventory.ErrInsufficientQuantity)
+		}
+	}
+
+	if spent != stock {
+		t.Fatalf("spent = %d, want %d", spent, stock)
+	}
+	assertGold(t, "a", 0)
 }
 
 func TestConcurrentBatchesOnTheSamePlayers(t *testing.T) {
@@ -188,7 +233,7 @@ func TestConcurrentBatchesOnTheSamePlayers(t *testing.T) {
 	failures := make(chan error, batches)
 
 	for batch := range batches {
-		requests := make([]application.GrantRequest, players)
+		requests := make([]application.TransactionRequest, players)
 		for player := range requests {
 			requests[player] = gold(fmt.Sprint(batch, "-", player), fmt.Sprint(player), 1)
 		}
@@ -214,23 +259,23 @@ func TestConcurrentBatchesOnTheSamePlayers(t *testing.T) {
 	}
 }
 
-func TestConcurrentBatchesWithTheSameGrantIDs(t *testing.T) {
+func TestConcurrentBatchesWithTheSameTransactionIDs(t *testing.T) {
 	for round := range 10 {
-		t.Run(fmt.Sprint(round), testConcurrentBatchesWithTheSameGrantIDs)
+		t.Run(fmt.Sprint(round), testConcurrentBatchesWithTheSameTransactionIDs)
 	}
 }
 
-func testConcurrentBatchesWithTheSameGrantIDs(t *testing.T) {
-	const batches, grants = 8, 10
+func testConcurrentBatchesWithTheSameTransactionIDs(t *testing.T) {
+	const batches, transactions = 8, 10
 	handler := newHandler(t)
 	type outcome struct {
-		results []application.GrantResult
+		results []application.TransactionResult
 		err     error
 	}
 	outcomes := make(chan outcome, batches)
 
 	for batch := range batches {
-		requests := make([]application.GrantRequest, grants)
+		requests := make([]application.TransactionRequest, transactions)
 		for i := range requests {
 			requests[i] = gold(fmt.Sprint(i), fmt.Sprint(batch, "-", i), 1)
 		}
@@ -252,18 +297,18 @@ func testConcurrentBatchesWithTheSameGrantIDs(t *testing.T) {
 		for _, result := range got.results {
 			switch {
 			case result.Err == nil:
-				applied[result.GrantID]++
-			case !errors.Is(result.Err, inventory.ErrGrantConflict):
-				t.Errorf("err = %v, want %v", result.Err, inventory.ErrGrantConflict)
+				applied[result.TransactionID]++
+			case !errors.Is(result.Err, inventory.ErrTransactionConflict):
+				t.Errorf("err = %v, want %v", result.Err, inventory.ErrTransactionConflict)
 			}
 		}
 	}
-	for i := range grants {
+	for i := range transactions {
 		if got := applied[fmt.Sprint(i)]; got != 1 {
-			t.Errorf("grant %d applied %d times, want 1", i, got)
+			t.Errorf("transaction %d applied %d times, want 1", i, got)
 		}
 	}
-	if got := queryInt(t, "SELECT count(*) FROM inventories"); got != grants {
-		t.Errorf("inventories = %d, want %d", got, grants)
+	if got := queryInt(t, "SELECT count(*) FROM inventories"); got != transactions {
+		t.Errorf("inventories = %d, want %d", got, transactions)
 	}
 }

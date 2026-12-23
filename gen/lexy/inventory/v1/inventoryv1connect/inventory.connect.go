@@ -24,17 +24,17 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// InventoryServiceGrantItemsProcedure is the procedure name of the InventoryService's GrantItems
-	// RPC.
-	InventoryServiceGrantItemsProcedure = "/lexy.inventory.v1.InventoryService/GrantItems"
+	// InventoryServiceApplyTransactionsProcedure is the procedure name of the InventoryService's
+	// ApplyTransactions RPC.
+	InventoryServiceApplyTransactionsProcedure = "/lexy.inventory.v1.InventoryService/ApplyTransactions"
 )
 
 var (
-	inventoryServiceGrantItemsSpec = sync.OnceValue(func() connect.Spec {
+	inventoryServiceApplyTransactionsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_lexy_inventory_v1_inventory_proto.Services().ByName("InventoryService").Methods().ByName("GrantItems"),
-			Procedure:        InventoryServiceGrantItemsProcedure,
+			Schema:           v1.File_lexy_inventory_v1_inventory_proto.Services().ByName("InventoryService").Methods().ByName("ApplyTransactions"),
+			Procedure:        InventoryServiceApplyTransactionsProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
@@ -42,7 +42,7 @@ var (
 
 // InventoryServiceClient is a client for the lexy.inventory.v1.InventoryService service.
 type InventoryServiceClient interface {
-	GrantItems(context.Context, *v1.GrantItemsRequest) (*v1.GrantItemsResponse, error)
+	ApplyTransactions(context.Context, *v1.ApplyTransactionsRequest) (*v1.ApplyTransactionsResponse, error)
 }
 
 // NewInventoryServiceClient constructs a client for the lexy.inventory.v1.InventoryService service.
@@ -53,7 +53,7 @@ func NewInventoryServiceClient(client *connect.Client) InventoryServiceClient {
 
 // InventoryServiceHandler is an implementation of the lexy.inventory.v1.InventoryService service.
 type InventoryServiceHandler interface {
-	GrantItems(context.Context, *v1.GrantItemsRequest) (*v1.GrantItemsResponse, error)
+	ApplyTransactions(context.Context, *v1.ApplyTransactionsRequest) (*v1.ApplyTransactionsResponse, error)
 }
 
 // RegisterInventoryServiceHandler registers svc as the lexy.inventory.v1.InventoryService
@@ -61,24 +61,24 @@ type InventoryServiceHandler interface {
 func RegisterInventoryServiceHandler(server *connect.Server, svc InventoryServiceHandler) {
 	adapter := inventoryServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: inventoryServiceGrantItemsSpec(), Handler: adapter.grantItems},
+		connect.Method{Spec: inventoryServiceApplyTransactionsSpec(), Handler: adapter.applyTransactions},
 	)
 }
 
 // UnimplementedInventoryServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedInventoryServiceHandler struct{}
 
-func (UnimplementedInventoryServiceHandler) GrantItems(context.Context, *v1.GrantItemsRequest) (*v1.GrantItemsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "lexy.inventory.v1.InventoryService.GrantItems is not implemented")
+func (UnimplementedInventoryServiceHandler) ApplyTransactions(context.Context, *v1.ApplyTransactionsRequest) (*v1.ApplyTransactionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "lexy.inventory.v1.InventoryService.ApplyTransactions is not implemented")
 }
 
 type inventoryServiceClient struct {
 	client *connect.Client
 }
 
-func (c *inventoryServiceClient) GrantItems(ctx context.Context, req *v1.GrantItemsRequest) (*v1.GrantItemsResponse, error) {
-	var res v1.GrantItemsResponse
-	if err := c.client.CallUnary(ctx, inventoryServiceGrantItemsSpec(), req, &res); err != nil {
+func (c *inventoryServiceClient) ApplyTransactions(ctx context.Context, req *v1.ApplyTransactionsRequest) (*v1.ApplyTransactionsResponse, error) {
+	var res v1.ApplyTransactionsResponse
+	if err := c.client.CallUnary(ctx, inventoryServiceApplyTransactionsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -86,12 +86,12 @@ func (c *inventoryServiceClient) GrantItems(ctx context.Context, req *v1.GrantIt
 
 type inventoryServiceHandler struct{ svc InventoryServiceHandler }
 
-func (h inventoryServiceHandler) grantItems(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.GrantItemsRequest
+func (h inventoryServiceHandler) applyTransactions(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ApplyTransactionsRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.GrantItems(ctx, &req)
+	res, err := h.svc.ApplyTransactions(ctx, &req)
 	if err != nil {
 		return err
 	}
