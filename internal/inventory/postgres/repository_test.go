@@ -157,3 +157,24 @@ func TestRejectedGrantIsNotRecorded(t *testing.T) {
 		t.Fatalf("grants = %d, want 1", grants)
 	}
 }
+
+func TestReusedGrantIDIsRejected(t *testing.T) {
+	handler := newHandler()
+	original := grantItem(t, "1", 1)
+	if err := handler.Handle(t.Context(), original); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+
+	otherPlayer, otherItem, otherQuantity := original, original, original
+	otherPlayer.PlayerID += "-other"
+	otherItem.ItemID = "silver"
+	otherQuantity.Quantity = 2
+
+	for _, cmd := range []application.GrantItem{otherPlayer, otherItem, otherQuantity} {
+		if err := handler.Handle(t.Context(), cmd); !errors.Is(err, inventory.ErrGrantConflict) {
+			t.Errorf("Handle(%+v) = %v, want %v", cmd, err, inventory.ErrGrantConflict)
+		}
+	}
+
+	assertQuantity(t, 1)
+}

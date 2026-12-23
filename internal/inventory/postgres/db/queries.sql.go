@@ -20,6 +20,31 @@ func (q *Queries) EnsureInventory(ctx context.Context, playerID string) error {
 	return err
 }
 
+const getGrant = `-- name: GetGrant :one
+SELECT id, player_id, item_id, quantity
+FROM grants
+WHERE id = $1
+`
+
+type GetGrantRow struct {
+	ID       string
+	PlayerID string
+	ItemID   string
+	Quantity int64
+}
+
+func (q *Queries) GetGrant(ctx context.Context, id string) (GetGrantRow, error) {
+	row := q.db.QueryRow(ctx, getGrant, id)
+	var i GetGrantRow
+	err := row.Scan(
+		&i.ID,
+		&i.PlayerID,
+		&i.ItemID,
+		&i.Quantity,
+	)
+	return i, err
+}
+
 const insertGrant = `-- name: InsertGrant :execrows
 INSERT INTO grants (id, player_id, item_id, quantity)
 VALUES ($1, $2, $3, $4)
