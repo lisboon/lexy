@@ -66,3 +66,8 @@ jobs:
           version: 1.76.0
           pr_comment: false
           push: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: buf generate
+      - run: git add --all && git diff --cached --exit-code
