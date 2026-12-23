@@ -46,9 +46,9 @@ Kubernetes ── Agones Fleet ── dedicated game servers
 | --------- | ------------------------------------------- |
 | Services  | Go                                          |
 | Contracts | Protocol Buffers, Buf and ConnectRPC        |
-| Storage   | PostgreSQL, Redis                           |
-| Events    | NATS JetStream with a transactional outbox  |
-| Runtime   | Docker, Kubernetes, Agones                  |
+| Storage   | PostgreSQL, Redis (planned)                 |
+| Events    | NATS JetStream with an outbox (planned)     |
+| Runtime   | Docker, Kubernetes and Agones (planned)     |
 
 ---
 
@@ -76,6 +76,8 @@ curl http://localhost:8080/lexy.inventory.v1.InventoryService/ApplyTransactions 
 ```
 
 Sending it again returns `TRANSACTION_STATUS_ALREADY_APPLIED` and changes nothing. An id is protected this way for 30 days.
+
+A rejected transaction is not recorded, so sending it again can apply it: once you give up on one, never send its id again. A call holds up to 100 transactions and 4 MiB.
 
 A negative quantity removes. This transaction exchanges the wood for a sword, or does nothing if the player has less than 10:
 
@@ -119,7 +121,7 @@ The database is `inventory`, with `lexy` as user and password. These credentials
 
 | Variable              | Value                                                                                   |
 | --------------------- | --------------------------------------------------------------------------------------- |
-| `LEXY_DATABASE_URL`   | PostgreSQL connection string. Required                                                  |
+| `LEXY_DATABASE_URL`   | PostgreSQL connection string. Required. `pool_max_conns` sets the size of the pool      |
 | `LEXY_SERVICE_TOKENS` | Tokens accepted from game servers, separated by commas, 32 characters or more. Required |
 | `LEXY_ADDRESS`        | Address to listen on. Default `:8080`                                                   |
 
