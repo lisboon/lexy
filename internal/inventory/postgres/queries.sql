@@ -23,8 +23,7 @@ WHERE id = ANY (@ids::text[]);
 -- name: ListStacks :many
 SELECT player_id, item_id, quantity
 FROM stacks
-WHERE player_id = ANY (@player_ids::text[])
-  AND item_id = ANY (@item_ids::text[]);
+WHERE (player_id, item_id) IN (SELECT unnest(@player_ids::text[]), unnest(@item_ids::text[]));
 
 -- name: ListPlayerStacks :many
 SELECT item_id, quantity

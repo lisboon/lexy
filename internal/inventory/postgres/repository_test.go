@@ -12,6 +12,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -54,9 +55,9 @@ func run(m *testing.M) (code int, err error) {
 	if err != nil {
 		return 0, fmt.Errorf("read connection string: %w", err)
 	}
-	pool, err = pgxpool.New(ctx, url)
+	pool, err = postgres.Open(ctx, url)
 	if err != nil {
-		return 0, fmt.Errorf("create pool: %w", err)
+		return 0, err
 	}
 	defer pool.Close()
 
@@ -268,6 +269,38 @@ func TestUnknownPlayerHasNoItems(t *testing.T) {
 
 	if err != nil || len(page.Stacks) != 0 || page.NextPageToken != "" {
 		t.Fatalf("page = %+v, err = %v, want an empty page", page, err)
+	}
+}
+
+func TestLockedPlayerDoesNotHoldTheConnection(t *testing.T) {
+	const lockNotAvailable = "55P03"
+	handler := newHandler(t)
+	handle(t, handler, gold("1", "a", 1))
+	holder, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(t.Context(), "SELECT FROM inventories WHERE player_id = 'a' FOR UPDATE"); err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+
+	_, err = handler.Handle(t.Context(), []application.TransactionRequest{gold("2", "a", 1)})
+
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != lockNotAvailable {
+		t.Fatalf("err = %v, want code %s", err, lockNotAvailable)
+	}
+}
+
+func TestAbandonedTransactionsExpire(t *testing.T) {
+	var got string
+	if err := pool.QueryRow(t.Context(), "SHOW idle_in_transaction_session_timeout").Scan(&got); err != nil {
+		t.Fatalf("query: %v", err)
+	}
+
+	if got != "5s" {
+		t.Fatalf("idle_in_transaction_session_timeout = %s, want 5s", got)
 	}
 }
 

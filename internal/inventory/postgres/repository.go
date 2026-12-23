@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -57,17 +58,20 @@ func (r *Repository) updateLedger(ctx context.Context, transactions []inventory.
 
 		created, err := lockInventories(ctx, queries, transactions)
 		if err != nil {
-			return err
+			return fmt.Errorf("lock inventories: %w", err)
 		}
 		ledger, err := loadLedger(ctx, queries, transactions)
 		if err != nil {
-			return err
+			return fmt.Errorf("load ledger: %w", err)
 		}
 		update(ledger)
 		if err := saveLedger(ctx, queries, ledger); err != nil {
-			return err
+			return fmt.Errorf("save ledger: %w", err)
 		}
-		return deleteUnusedInventories(ctx, queries, created, ledger.Accepted())
+		if err := deleteUnusedInventories(ctx, queries, created, ledger.Accepted()); err != nil {
+			return fmt.Errorf("delete unused inventories: %w", err)
+		}
+		return nil
 	})
 }
 
@@ -81,11 +85,13 @@ func lockInventories(ctx context.Context, queries *db.Queries, transactions []in
 }
 
 func loadLedger(ctx context.Context, queries *db.Queries, transactions []inventory.Transaction) (*inventory.Ledger, error) {
-	var ids, itemIDs []string
+	var ids []string
+	var owned db.ListStacksParams
 	for _, transaction := range transactions {
 		ids = append(ids, string(transaction.ID()))
 		for itemID := range transaction.Quantities() {
-			itemIDs = append(itemIDs, string(itemID))
+			owned.PlayerIds = append(owned.PlayerIds, string(transaction.PlayerID()))
+			owned.ItemIds = append(owned.ItemIds, string(itemID))
 		}
 	}
 
@@ -93,7 +99,7 @@ func loadLedger(ctx context.Context, queries *db.Queries, transactions []invento
 	if err != nil {
 		return nil, err
 	}
-	inventories, err := loadInventories(ctx, queries, playerIDsOf(transactions), sortedUnique(itemIDs))
+	inventories, err := loadInventories(ctx, queries, playerIDsOf(transactions), owned)
 	if err != nil {
 		return nil, err
 	}
@@ -122,8 +128,8 @@ func loadTransactions(ctx context.Context, queries *db.Queries, ids []string) (m
 	return transactions, nil
 }
 
-func loadInventories(ctx context.Context, queries *db.Queries, playerIDs, itemIDs []string) (map[inventory.PlayerID]*inventory.Inventory, error) {
-	rows, err := queries.ListStacks(ctx, db.ListStacksParams{PlayerIds: playerIDs, ItemIds: itemIDs})
+func loadInventories(ctx context.Context, queries *db.Queries, playerIDs []string, owned db.ListStacksParams) (map[inventory.PlayerID]*inventory.Inventory, error) {
+	rows, err := queries.ListStacks(ctx, owned)
 	if err != nil {
 		return nil, err
 	}
@@ -230,12 +236,8 @@ func playerIDsOf(transactions []inventory.Transaction) []string {
 	for i, transaction := range transactions {
 		playerIDs[i] = string(transaction.PlayerID())
 	}
-	return sortedUnique(playerIDs)
-}
-
-func sortedUnique(values []string) []string {
-	slices.Sort(values)
-	return slices.Compact(values)
+	slices.Sort(playerIDs)
+	return slices.Compact(playerIDs)
 }
 
 func isTransactionIDTaken(err error) bool {

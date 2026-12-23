@@ -13,8 +13,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/lisboon/lexy/internal/auth"
 	"github.com/lisboon/lexy/internal/inventory/application"
 	"github.com/lisboon/lexy/internal/inventory/postgres"
@@ -45,9 +43,13 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("read LEXY_SERVICE_TOKENS: %w", err)
 	}
-	pool, err := openDatabase(ctx, os.Getenv("LEXY_DATABASE_URL"))
+	databaseURL := os.Getenv("LEXY_DATABASE_URL")
+	if databaseURL == "" {
+		return errors.New("LEXY_DATABASE_URL is required")
+	}
+	pool, err := postgres.Open(ctx, databaseURL)
 	if err != nil {
-		return err
+		return fmt.Errorf("open the database: %w", err)
 	}
 	defer pool.Close()
 
@@ -58,25 +60,10 @@ func run(logger *slog.Logger) error {
 		application.NewGetInventoryHandler(repository),
 		logger,
 	)
-	mux.Handle("/", tokens.Require(handler))
+	mux.Handle("/", tokens.Require(logger, handler))
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 
 	return serve(ctx, logger, newServer(cmp.Or(os.Getenv("LEXY_ADDRESS"), ":8080"), mux))
-}
-
-func openDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	if url == "" {
-		return nil, errors.New("LEXY_DATABASE_URL is required")
-	}
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		return nil, fmt.Errorf("read LEXY_DATABASE_URL: %w", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("connect to the database: %w", err)
-	}
-	return pool, nil
 }
 
 func newServer(address string, handler http.Handler) *http.Server {
