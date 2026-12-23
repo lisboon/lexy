@@ -30,5 +30,16 @@ services:
       postgres:
         condition: service_healthy
 
+  inventory:
+    build: .
+    environment:
+      LEXY_DATABASE_URL: postgres://lexy:lexy@postgres:5432/inventory?sslmode=disable
+      LEXY_SERVICE_TOKENS: local-development-token-never-use-it-elsewhere
+    ports:
+      - "127.0.0.1:${LEXY_INVENTORY_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   postgres:
