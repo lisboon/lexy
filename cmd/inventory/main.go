@@ -52,8 +52,8 @@ func run(logger *slog.Logger) error {
 	defer pool.Close()
 
 	mux := http.NewServeMux()
-	path, handler := rpc.NewHandler(application.NewGrantItemsHandler(postgres.NewRepository(pool)), logger)
-	mux.Handle(path, tokens.Require(handler))
+	handler := rpc.NewHandler(application.NewGrantItemsHandler(postgres.NewRepository(pool)), logger)
+	mux.Handle("/", tokens.Require(handler))
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 
 	return serve(ctx, logger, newServer(cmp.Or(os.Getenv("LEXY_ADDRESS"), ":8080"), mux))

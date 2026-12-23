@@ -12,7 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 
 	inventoryv1 "github.com/lisboon/lexy/gen/lexy/inventory/v1"
 	"github.com/lisboon/lexy/gen/lexy/inventory/v1/inventoryv1connect"
@@ -43,9 +44,7 @@ func inMemory() repositoryFunc {
 }
 
 func newHandler(repository application.Repository) http.Handler {
-	mux := http.NewServeMux()
-	mux.Handle(rpc.NewHandler(application.NewGrantItemsHandler(repository), slog.New(slog.DiscardHandler)))
-	return mux
+	return rpc.NewHandler(application.NewGrantItemsHandler(repository), slog.New(slog.DiscardHandler))
 }
 
 func startServer(t *testing.T, handler http.Handler) *httptest.Server {
@@ -55,6 +54,11 @@ func startServer(t *testing.T, handler http.Handler) *httptest.Server {
 	server.StartTLS()
 	t.Cleanup(server.Close)
 	return server
+}
+
+func newClient(server *httptest.Server, options ...connecthttp.Option) inventoryv1connect.InventoryServiceClient {
+	return inventoryv1connect.NewInventoryServiceClient(
+		connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, options...)))
 }
 
 func gold(grantID, playerID string, quantity int64) *inventoryv1.Grant {
@@ -67,15 +71,15 @@ func gold(grantID, playerID string, quantity int64) *inventoryv1.Grant {
 }
 
 func TestGrantItemsReportsEveryStatus(t *testing.T) {
-	protocols := map[string][]connect.ClientOption{
+	protocols := map[string][]connecthttp.Option{
 		"connect": nil,
-		"json":    {connect.WithProtoJSON()},
-		"grpc":    {connect.WithGRPC()},
+		"json":    {connecthttp.WithProtoJSON()},
+		"grpc":    {connecthttp.WithGRPC()},
 	}
 	for name, options := range protocols {
 		t.Run(name, func(t *testing.T) {
 			server := startServer(t, newHandler(inMemory()))
-			client := inventoryv1connect.NewInventoryServiceClient(server.Client(), server.URL, options...)
+			client := newClient(server, options...)
 
 			response, err := client.GrantItems(t.Context(), &inventoryv1.GrantItemsRequest{Grants: []*inventoryv1.Grant{
 				gold("1", "a", math.MaxInt64), gold("1", "a", math.MaxInt64), gold("1", "a", 1), gold("2", "a", 1), gold("3", "b", 0),
@@ -141,7 +145,7 @@ func TestGrantItemsRejectsWholeCall(t *testing.T) {
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			server := startServer(t, newHandler(test.repository))
-			client := inventoryv1connect.NewInventoryServiceClient(server.Client(), server.URL)
+			client := newClient(server)
 
 			_, err := client.GrantItems(t.Context(), &inventoryv1.GrantItemsRequest{Grants: test.grants})
 
@@ -156,9 +160,9 @@ func TestGrantItemsRejectsWholeCall(t *testing.T) {
 }
 
 func TestGrantItemsFinishesAfterCallerDisconnects(t *testing.T) {
-	protocols := map[string][]connect.ClientOption{
+	protocols := map[string][]connecthttp.Option{
 		"connect": nil,
-		"grpc":    {connect.WithGRPC()},
+		"grpc":    {connecthttp.WithGRPC()},
 	}
 	for name, options := range protocols {
 		t.Run(name, func(t *testing.T) {
@@ -177,7 +181,7 @@ func TestGrantItemsFinishesAfterCallerDisconnects(t *testing.T) {
 				context.AfterFunc(r.Context(), func() { close(disconnected) })
 				handler.ServeHTTP(w, r)
 			}))
-			client := inventoryv1connect.NewInventoryServiceClient(server.Client(), server.URL, options...)
+			client := newClient(server, options...)
 			ctx, disconnect := context.WithCancel(t.Context())
 			go func() {
 				<-received

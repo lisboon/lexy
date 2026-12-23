@@ -5,37 +5,39 @@
 package inventoryv1connect
 
 import (
-	connect "connectrpc.com/connect"
+	connect "connectrpc.com/connect/v2"
 	context "context"
-	errors "errors"
 	v1 "github.com/lisboon/lexy/gen/lexy/inventory/v1"
-	http "net/http"
-	strings "strings"
+	sync "sync"
 )
-
-// This is a compile-time assertion to ensure that this generated file and the connect package are
-// compatible. If you get a compiler error that this constant is not defined, this code was
-// generated with a version of connect newer than the one compiled into your binary. You can fix the
-// problem by either regenerating this code with an older version of connect or updating the connect
-// version compiled into your binary.
-const _ = connect.IsAtLeastVersion1_13_0
 
 const (
 	// InventoryServiceName is the fully-qualified name of the InventoryService service.
 	InventoryServiceName = "lexy.inventory.v1.InventoryService"
 )
 
-// These constants are the fully-qualified names of the RPCs defined in this package. They're
-// exposed at runtime as Spec.Procedure and as the final two segments of the HTTP route.
+// These constants are the procedure names of the RPCs defined in this package. They're exposed at
+// runtime as Spec.Procedure and as the final two segments of the HTTP route.
 //
 // Note that these are different from the fully-qualified method names used by
 // google.golang.org/protobuf/reflect/protoreflect. To convert from these constants to
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// InventoryServiceGrantItemsProcedure is the fully-qualified name of the InventoryService's
-	// GrantItems RPC.
+	// InventoryServiceGrantItemsProcedure is the procedure name of the InventoryService's GrantItems
+	// RPC.
 	InventoryServiceGrantItemsProcedure = "/lexy.inventory.v1.InventoryService/GrantItems"
+)
+
+var (
+	inventoryServiceGrantItemsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_lexy_inventory_v1_inventory_proto.Services().ByName("InventoryService").Methods().ByName("GrantItems"),
+			Procedure:        InventoryServiceGrantItemsProcedure,
+			IdempotencyLevel: connect.IdempotencyIdempotent,
+		}
+	})
 )
 
 // InventoryServiceClient is a client for the lexy.inventory.v1.InventoryService service.
@@ -44,38 +46,9 @@ type InventoryServiceClient interface {
 }
 
 // NewInventoryServiceClient constructs a client for the lexy.inventory.v1.InventoryService service.
-// By default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped
-// responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
-// connect.WithGRPC() or connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewInventoryServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) InventoryServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	inventoryServiceMethods := v1.File_lexy_inventory_v1_inventory_proto.Services().ByName("InventoryService").Methods()
-	return &inventoryServiceClient{
-		grantItems: connect.NewClient[v1.GrantItemsRequest, v1.GrantItemsResponse](
-			httpClient,
-			baseURL+InventoryServiceGrantItemsProcedure,
-			connect.WithSchema(inventoryServiceMethods.ByName("GrantItems")),
-			connect.WithIdempotency(connect.IdempotencyIdempotent),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// inventoryServiceClient implements InventoryServiceClient.
-type inventoryServiceClient struct {
-	grantItems *connect.Client[v1.GrantItemsRequest, v1.GrantItemsResponse]
-}
-
-// GrantItems calls lexy.inventory.v1.InventoryService.GrantItems.
-func (c *inventoryServiceClient) GrantItems(ctx context.Context, req *v1.GrantItemsRequest) (*v1.GrantItemsResponse, error) {
-	response, err := c.grantItems.CallUnary(ctx, connect.NewRequest(req))
-	if response != nil {
-		return response.Msg, err
-	}
-	return nil, err
+// Multiple service clients may share a single connect.Client.
+func NewInventoryServiceClient(client *connect.Client) InventoryServiceClient {
+	return &inventoryServiceClient{client: client}
 }
 
 // InventoryServiceHandler is an implementation of the lexy.inventory.v1.InventoryService service.
@@ -83,33 +56,44 @@ type InventoryServiceHandler interface {
 	GrantItems(context.Context, *v1.GrantItemsRequest) (*v1.GrantItemsResponse, error)
 }
 
-// NewInventoryServiceHandler builds an HTTP handler from the service implementation. It returns the
-// path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewInventoryServiceHandler(svc InventoryServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	inventoryServiceMethods := v1.File_lexy_inventory_v1_inventory_proto.Services().ByName("InventoryService").Methods()
-	inventoryServiceGrantItemsHandler := connect.NewUnaryHandlerSimple(
-		InventoryServiceGrantItemsProcedure,
-		svc.GrantItems,
-		connect.WithSchema(inventoryServiceMethods.ByName("GrantItems")),
-		connect.WithIdempotency(connect.IdempotencyIdempotent),
-		connect.WithHandlerOptions(opts...),
+// RegisterInventoryServiceHandler registers svc as the lexy.inventory.v1.InventoryService
+// implementation on server.
+func RegisterInventoryServiceHandler(server *connect.Server, svc InventoryServiceHandler) {
+	adapter := inventoryServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: inventoryServiceGrantItemsSpec(), Handler: adapter.grantItems},
 	)
-	return "/lexy.inventory.v1.InventoryService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case InventoryServiceGrantItemsProcedure:
-			inventoryServiceGrantItemsHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedInventoryServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedInventoryServiceHandler struct{}
 
 func (UnimplementedInventoryServiceHandler) GrantItems(context.Context, *v1.GrantItemsRequest) (*v1.GrantItemsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("lexy.inventory.v1.InventoryService.GrantItems is not implemented"))
+	return nil, connect.NewError(connect.CodeUnimplemented, "lexy.inventory.v1.InventoryService.GrantItems is not implemented")
+}
+
+type inventoryServiceClient struct {
+	client *connect.Client
+}
+
+func (c *inventoryServiceClient) GrantItems(ctx context.Context, req *v1.GrantItemsRequest) (*v1.GrantItemsResponse, error) {
+	var res v1.GrantItemsResponse
+	if err := c.client.CallUnary(ctx, inventoryServiceGrantItemsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type inventoryServiceHandler struct{ svc InventoryServiceHandler }
+
+func (h inventoryServiceHandler) grantItems(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GrantItemsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GrantItems(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
 }
