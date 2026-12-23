@@ -14,6 +14,11 @@ INSERT INTO grants (id, player_id, item_id, quantity)
 VALUES (@id, @player_id, @item_id, @quantity)
 ON CONFLICT (id) DO NOTHING;
 
+-- name: GetGrant :one
+SELECT id, player_id, item_id, quantity
+FROM grants
+WHERE id = @id;
+
 -- name: ListStacks :many
 SELECT item_id, quantity
 FROM stacks

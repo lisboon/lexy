@@ -12,14 +12,14 @@ import (
 
 type memoryRepository struct {
 	inventories map[inventory.PlayerID]*inventory.Inventory
-	applied     map[inventory.GrantID]bool
+	applied     map[inventory.GrantID]inventory.Grant
 	err         error
 }
 
 func newMemoryRepository() *memoryRepository {
 	return &memoryRepository{
 		inventories: make(map[inventory.PlayerID]*inventory.Inventory),
-		applied:     make(map[inventory.GrantID]bool),
+		applied:     make(map[inventory.GrantID]inventory.Grant),
 	}
 }
 
@@ -27,7 +27,10 @@ func (r *memoryRepository) ApplyGrant(_ context.Context, grant inventory.Grant, 
 	if r.err != nil {
 		return r.err
 	}
-	if r.applied[grant.ID()] {
+	if recorded, ok := r.applied[grant.ID()]; ok {
+		if recorded != grant {
+			return inventory.ErrGrantConflict
+		}
 		return inventory.ErrGrantAlreadyApplied
 	}
 	inv, ok := r.inventories[grant.PlayerID()]
@@ -38,7 +41,7 @@ func (r *memoryRepository) ApplyGrant(_ context.Context, grant inventory.Grant, 
 	if err := apply(inv); err != nil {
 		return err
 	}
-	r.applied[grant.ID()] = true
+	r.applied[grant.ID()] = grant
 	return nil
 }
 
@@ -116,5 +119,18 @@ func TestGrantItemReplayNearTheLimitSucceeds(t *testing.T) {
 		if err := handler.Handle(t.Context(), cmd); err != nil {
 			t.Fatalf("Handle: %v", err)
 		}
+	}
+}
+
+func TestGrantItemRejectsReusedGrantID(t *testing.T) {
+	handler := application.NewGrantItemHandler(newMemoryRepository())
+	if err := handler.Handle(t.Context(), application.GrantItem{GrantID: "grant-1", PlayerID: "player-1", ItemID: "sword", Quantity: 1}); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+
+	err := handler.Handle(t.Context(), application.GrantItem{GrantID: "grant-1", PlayerID: "player-1", ItemID: "sword", Quantity: 2})
+
+	if !errors.Is(err, inventory.ErrGrantConflict) {
+		t.Fatalf("err = %v, want %v", err, inventory.ErrGrantConflict)
 	}
 }

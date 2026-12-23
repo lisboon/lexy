@@ -53,19 +53,28 @@ func lockInventory(ctx context.Context, queries *db.Queries, playerID inventory.
 }
 
 func insertGrant(ctx context.Context, queries *db.Queries, grant inventory.Grant) error {
-	inserted, err := queries.InsertGrant(ctx, db.InsertGrantParams{
+	params := db.InsertGrantParams{
 		ID:       string(grant.ID()),
 		PlayerID: string(grant.PlayerID()),
 		ItemID:   string(grant.ItemID()),
 		Quantity: grant.Quantity(),
-	})
+	}
+	inserted, err := queries.InsertGrant(ctx, params)
 	if err != nil {
 		return err
 	}
-	if inserted == 0 {
-		return inventory.ErrGrantAlreadyApplied
+	if inserted > 0 {
+		return nil
 	}
-	return nil
+
+	recorded, err := queries.GetGrant(ctx, params.ID)
+	if err != nil {
+		return err
+	}
+	if db.InsertGrantParams(recorded) != params {
+		return inventory.ErrGrantConflict
+	}
+	return inventory.ErrGrantAlreadyApplied
 }
 
 func loadInventory(ctx context.Context, queries *db.Queries, playerID inventory.PlayerID) (*inventory.Inventory, error) {
