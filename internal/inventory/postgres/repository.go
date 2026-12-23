@@ -34,6 +34,23 @@ func (r *Repository) UpdateLedger(ctx context.Context, transactions []inventory.
 	}
 }
 
+func (r *Repository) ListStacks(ctx context.Context, playerID inventory.PlayerID, after inventory.ItemID, limit int32) ([]inventory.Stack, error) {
+	rows, err := db.New(r.pool).ListPlayerStacks(ctx, db.ListPlayerStacksParams{
+		PlayerID:  string(playerID),
+		After:     string(after),
+		MaxStacks: limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	stacks := make([]inventory.Stack, len(rows))
+	for i, row := range rows {
+		stacks[i] = inventory.Stack{ItemID: inventory.ItemID(row.ItemID), Quantity: row.Quantity}
+	}
+	return stacks, nil
+}
+
 func (r *Repository) updateLedger(ctx context.Context, transactions []inventory.Transaction, update func(*inventory.Ledger)) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)

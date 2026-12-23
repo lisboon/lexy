@@ -6,6 +6,11 @@ import (
 	"slices"
 )
 
+type Stack struct {
+	ItemID   ItemID
+	Quantity int64
+}
+
 type Inventory struct {
 	playerID PlayerID
 	stacks   map[ItemID]int64

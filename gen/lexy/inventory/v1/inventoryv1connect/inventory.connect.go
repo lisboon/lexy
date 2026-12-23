@@ -27,6 +27,9 @@ const (
 	// InventoryServiceApplyTransactionsProcedure is the procedure name of the InventoryService's
 	// ApplyTransactions RPC.
 	InventoryServiceApplyTransactionsProcedure = "/lexy.inventory.v1.InventoryService/ApplyTransactions"
+	// InventoryServiceGetInventoryProcedure is the procedure name of the InventoryService's
+	// GetInventory RPC.
+	InventoryServiceGetInventoryProcedure = "/lexy.inventory.v1.InventoryService/GetInventory"
 )
 
 var (
@@ -38,11 +41,20 @@ var (
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
+	inventoryServiceGetInventorySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_lexy_inventory_v1_inventory_proto.Services().ByName("InventoryService").Methods().ByName("GetInventory"),
+			Procedure:        InventoryServiceGetInventoryProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
 )
 
 // InventoryServiceClient is a client for the lexy.inventory.v1.InventoryService service.
 type InventoryServiceClient interface {
 	ApplyTransactions(context.Context, *v1.ApplyTransactionsRequest) (*v1.ApplyTransactionsResponse, error)
+	GetInventory(context.Context, *v1.GetInventoryRequest) (*v1.GetInventoryResponse, error)
 }
 
 // NewInventoryServiceClient constructs a client for the lexy.inventory.v1.InventoryService service.
@@ -54,6 +66,7 @@ func NewInventoryServiceClient(client *connect.Client) InventoryServiceClient {
 // InventoryServiceHandler is an implementation of the lexy.inventory.v1.InventoryService service.
 type InventoryServiceHandler interface {
 	ApplyTransactions(context.Context, *v1.ApplyTransactionsRequest) (*v1.ApplyTransactionsResponse, error)
+	GetInventory(context.Context, *v1.GetInventoryRequest) (*v1.GetInventoryResponse, error)
 }
 
 // RegisterInventoryServiceHandler registers svc as the lexy.inventory.v1.InventoryService
@@ -62,6 +75,7 @@ func RegisterInventoryServiceHandler(server *connect.Server, svc InventoryServic
 	adapter := inventoryServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: inventoryServiceApplyTransactionsSpec(), Handler: adapter.applyTransactions},
+		connect.Method{Spec: inventoryServiceGetInventorySpec(), Handler: adapter.getInventory},
 	)
 }
 
@@ -70,6 +84,10 @@ type UnimplementedInventoryServiceHandler struct{}
 
 func (UnimplementedInventoryServiceHandler) ApplyTransactions(context.Context, *v1.ApplyTransactionsRequest) (*v1.ApplyTransactionsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "lexy.inventory.v1.InventoryService.ApplyTransactions is not implemented")
+}
+
+func (UnimplementedInventoryServiceHandler) GetInventory(context.Context, *v1.GetInventoryRequest) (*v1.GetInventoryResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "lexy.inventory.v1.InventoryService.GetInventory is not implemented")
 }
 
 type inventoryServiceClient struct {
@@ -84,6 +102,14 @@ func (c *inventoryServiceClient) ApplyTransactions(ctx context.Context, req *v1.
 	return &res, nil
 }
 
+func (c *inventoryServiceClient) GetInventory(ctx context.Context, req *v1.GetInventoryRequest) (*v1.GetInventoryResponse, error) {
+	var res v1.GetInventoryResponse
+	if err := c.client.CallUnary(ctx, inventoryServiceGetInventorySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 type inventoryServiceHandler struct{ svc InventoryServiceHandler }
 
 func (h inventoryServiceHandler) applyTransactions(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -92,6 +118,18 @@ func (h inventoryServiceHandler) applyTransactions(ctx context.Context, _ connec
 		return err
 	}
 	res, err := h.svc.ApplyTransactions(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h inventoryServiceHandler) getInventory(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetInventoryRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetInventory(ctx, &req)
 	if err != nil {
 		return err
 	}

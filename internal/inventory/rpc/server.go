@@ -17,12 +17,13 @@ import (
 
 type server struct {
 	applyTransactions *application.ApplyTransactionsHandler
+	getInventory      *application.GetInventoryHandler
 	logger            *slog.Logger
 }
 
-func NewHandler(applyTransactions *application.ApplyTransactionsHandler, logger *slog.Logger) http.Handler {
+func NewHandler(applyTransactions *application.ApplyTransactionsHandler, getInventory *application.GetInventoryHandler, logger *slog.Logger) http.Handler {
 	services := connect.NewServer()
-	inventoryv1connect.RegisterInventoryServiceHandler(services, &server{applyTransactions: applyTransactions, logger: logger})
+	inventoryv1connect.RegisterInventoryServiceHandler(services, &server{applyTransactions: applyTransactions, getInventory: getInventory, logger: logger})
 
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, services)
@@ -39,6 +40,30 @@ func (s *server) ApplyTransactions(ctx context.Context, request *inventoryv1.App
 		return nil, connect.NewError(connect.CodeUnavailable, "the batch was not confirmed, send it again")
 	}
 	return &inventoryv1.ApplyTransactionsResponse{Results: toTransactionResults(results)}, nil
+}
+
+func (s *server) GetInventory(ctx context.Context, request *inventoryv1.GetInventoryRequest) (*inventoryv1.GetInventoryResponse, error) {
+	page, err := s.getInventory.Handle(ctx, application.InventoryRequest{
+		PlayerID:  request.GetPlayerId(),
+		PageSize:  request.GetPageSize(),
+		PageToken: request.GetPageToken(),
+	})
+	if errors.Is(err, inventory.ErrInvalidID) || errors.Is(err, application.ErrInvalidPageSize) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
+	}
+	if err != nil {
+		s.logger.ErrorContext(ctx, "get inventory failed", "error", err)
+		return nil, connect.NewError(connect.CodeUnavailable, "the inventory could not be read, try again")
+	}
+	return &inventoryv1.GetInventoryResponse{Items: toItems(page.Stacks), NextPageToken: page.NextPageToken}, nil
+}
+
+func toItems(stacks []inventory.Stack) []*inventoryv1.Item {
+	items := make([]*inventoryv1.Item, len(stacks))
+	for i, stack := range stacks {
+		items[i] = &inventoryv1.Item{ItemId: string(stack.ItemID), Quantity: stack.Quantity}
+	}
+	return items
 }
 
 func toTransactionRequests(transactions []*inventoryv1.Transaction) []application.TransactionRequest {

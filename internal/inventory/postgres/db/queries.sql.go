@@ -85,6 +85,46 @@ func (q *Queries) InsertTransactions(ctx context.Context, arg InsertTransactions
 	return err
 }
 
+const listPlayerStacks = `-- name: ListPlayerStacks :many
+SELECT item_id, quantity
+FROM stacks
+WHERE player_id = $1
+  AND item_id > $2
+ORDER BY item_id
+LIMIT $3
+`
+
+type ListPlayerStacksParams struct {
+	PlayerID  string
+	After     string
+	MaxStacks int32
+}
+
+type ListPlayerStacksRow struct {
+	ItemID   string
+	Quantity int64
+}
+
+func (q *Queries) ListPlayerStacks(ctx context.Context, arg ListPlayerStacksParams) ([]ListPlayerStacksRow, error) {
+	rows, err := q.db.Query(ctx, listPlayerStacks, arg.PlayerID, arg.After, arg.MaxStacks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPlayerStacksRow
+	for rows.Next() {
+		var i ListPlayerStacksRow
+		if err := rows.Scan(&i.ItemID, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStacks = `-- name: ListStacks :many
 SELECT player_id, item_id, quantity
 FROM stacks

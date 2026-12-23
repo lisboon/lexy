@@ -8,6 +8,20 @@ type (
 	TransactionID string
 )
 
+func NewPlayerID(value string) (PlayerID, error) {
+	if !isToken(value) {
+		return "", ErrInvalidID
+	}
+	return PlayerID(value), nil
+}
+
+func NewItemID(value string) (ItemID, error) {
+	if !isToken(value) {
+		return "", ErrInvalidID
+	}
+	return ItemID(value), nil
+}
+
 func isToken(value string) bool {
 	if value == "" || len(value) > maxTokenLength {
 		return false

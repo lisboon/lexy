@@ -358,6 +358,170 @@ func (x *TransactionResult) GetMessage() string {
 	return ""
 }
 
+type GetInventoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerId      string                 `protobuf:"bytes,1,opt,name=player_id,json=playerId,proto3" json:"player_id,omitempty"`
+	PageSize      int32                  `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string                 `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetInventoryRequest) Reset() {
+	*x = GetInventoryRequest{}
+	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetInventoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetInventoryRequest) ProtoMessage() {}
+
+func (x *GetInventoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetInventoryRequest.ProtoReflect.Descriptor instead.
+func (*GetInventoryRequest) Descriptor() ([]byte, []int) {
+	return file_lexy_inventory_v1_inventory_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GetInventoryRequest) GetPlayerId() string {
+	if x != nil {
+		return x.PlayerId
+	}
+	return ""
+}
+
+func (x *GetInventoryRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *GetInventoryRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type GetInventoryResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*Item                `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetInventoryResponse) Reset() {
+	*x = GetInventoryResponse{}
+	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetInventoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetInventoryResponse) ProtoMessage() {}
+
+func (x *GetInventoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetInventoryResponse.ProtoReflect.Descriptor instead.
+func (*GetInventoryResponse) Descriptor() ([]byte, []int) {
+	return file_lexy_inventory_v1_inventory_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GetInventoryResponse) GetItems() []*Item {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *GetInventoryResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+type Item struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ItemId        string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Quantity      int64                  `protobuf:"varint,2,opt,name=quantity,proto3" json:"quantity,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Item) Reset() {
+	*x = Item{}
+	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Item) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Item) ProtoMessage() {}
+
+func (x *Item) ProtoReflect() protoreflect.Message {
+	mi := &file_lexy_inventory_v1_inventory_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Item.ProtoReflect.Descriptor instead.
+func (*Item) Descriptor() ([]byte, []int) {
+	return file_lexy_inventory_v1_inventory_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *Item) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *Item) GetQuantity() int64 {
+	if x != nil {
+		return x.Quantity
+	}
+	return 0
+}
+
 var File_lexy_inventory_v1_inventory_proto protoreflect.FileDescriptor
 
 const file_lexy_inventory_v1_inventory_proto_rawDesc = "" +
@@ -382,7 +546,18 @@ const file_lexy_inventory_v1_inventory_proto_rawDesc = "" +
 	"\x11TransactionResult\x12%\n" +
 	"\x0etransaction_id\x18\x01 \x01(\tR\rtransactionId\x12<\n" +
 	"\x06status\x18\x02 \x01(\x0e2$.lexy.inventory.v1.TransactionStatusR\x06status\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage*\x98\x02\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"n\n" +
+	"\x13GetInventoryRequest\x12\x1b\n" +
+	"\tplayer_id\x18\x01 \x01(\tR\bplayerId\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\"m\n" +
+	"\x14GetInventoryResponse\x12-\n" +
+	"\x05items\x18\x01 \x03(\v2\x17.lexy.inventory.v1.ItemR\x05items\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\";\n" +
+	"\x04Item\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x1a\n" +
+	"\bquantity\x18\x02 \x01(\x03R\bquantity*\x98\x02\n" +
 	"\x11TransactionStatus\x12\"\n" +
 	"\x1eTRANSACTION_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aTRANSACTION_STATUS_APPLIED\x10\x01\x12&\n" +
@@ -390,9 +565,10 @@ const file_lexy_inventory_v1_inventory_proto_rawDesc = "" +
 	"\x1aTRANSACTION_STATUS_INVALID\x10\x03\x12\x1f\n" +
 	"\x1bTRANSACTION_STATUS_CONFLICT\x10\x04\x12,\n" +
 	"(TRANSACTION_STATUS_INSUFFICIENT_QUANTITY\x10\x05\x12(\n" +
-	"$TRANSACTION_STATUS_QUANTITY_OVERFLOW\x10\x062\x87\x01\n" +
+	"$TRANSACTION_STATUS_QUANTITY_OVERFLOW\x10\x062\xed\x01\n" +
 	"\x10InventoryService\x12s\n" +
-	"\x11ApplyTransactions\x12+.lexy.inventory.v1.ApplyTransactionsRequest\x1a,.lexy.inventory.v1.ApplyTransactionsResponse\"\x03\x90\x02\x02B\xc8\x01\n" +
+	"\x11ApplyTransactions\x12+.lexy.inventory.v1.ApplyTransactionsRequest\x1a,.lexy.inventory.v1.ApplyTransactionsResponse\"\x03\x90\x02\x02\x12d\n" +
+	"\fGetInventory\x12&.lexy.inventory.v1.GetInventoryRequest\x1a'.lexy.inventory.v1.GetInventoryResponse\"\x03\x90\x02\x01B\xc8\x01\n" +
 	"\x15com.lexy.inventory.v1B\x0eInventoryProtoP\x01Z9github.com/lisboon/lexy/gen/lexy/inventory/v1;inventoryv1\xa2\x02\x03LIX\xaa\x02\x11Lexy.Inventory.V1\xca\x02\x11Lexy\\Inventory\\V1\xe2\x02\x1dLexy\\Inventory\\V1\\GPBMetadata\xea\x02\x13Lexy::Inventory::V1b\x06proto3"
 
 var (
@@ -408,7 +584,7 @@ func file_lexy_inventory_v1_inventory_proto_rawDescGZIP() []byte {
 }
 
 var file_lexy_inventory_v1_inventory_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_lexy_inventory_v1_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_lexy_inventory_v1_inventory_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_lexy_inventory_v1_inventory_proto_goTypes = []any{
 	(TransactionStatus)(0),            // 0: lexy.inventory.v1.TransactionStatus
 	(*ApplyTransactionsRequest)(nil),  // 1: lexy.inventory.v1.ApplyTransactionsRequest
@@ -416,21 +592,27 @@ var file_lexy_inventory_v1_inventory_proto_goTypes = []any{
 	(*Change)(nil),                    // 3: lexy.inventory.v1.Change
 	(*ApplyTransactionsResponse)(nil), // 4: lexy.inventory.v1.ApplyTransactionsResponse
 	(*TransactionResult)(nil),         // 5: lexy.inventory.v1.TransactionResult
-	nil,                               // 6: lexy.inventory.v1.Transaction.MetadataEntry
+	(*GetInventoryRequest)(nil),       // 6: lexy.inventory.v1.GetInventoryRequest
+	(*GetInventoryResponse)(nil),      // 7: lexy.inventory.v1.GetInventoryResponse
+	(*Item)(nil),                      // 8: lexy.inventory.v1.Item
+	nil,                               // 9: lexy.inventory.v1.Transaction.MetadataEntry
 }
 var file_lexy_inventory_v1_inventory_proto_depIdxs = []int32{
 	2, // 0: lexy.inventory.v1.ApplyTransactionsRequest.transactions:type_name -> lexy.inventory.v1.Transaction
 	3, // 1: lexy.inventory.v1.Transaction.changes:type_name -> lexy.inventory.v1.Change
-	6, // 2: lexy.inventory.v1.Transaction.metadata:type_name -> lexy.inventory.v1.Transaction.MetadataEntry
+	9, // 2: lexy.inventory.v1.Transaction.metadata:type_name -> lexy.inventory.v1.Transaction.MetadataEntry
 	5, // 3: lexy.inventory.v1.ApplyTransactionsResponse.results:type_name -> lexy.inventory.v1.TransactionResult
 	0, // 4: lexy.inventory.v1.TransactionResult.status:type_name -> lexy.inventory.v1.TransactionStatus
-	1, // 5: lexy.inventory.v1.InventoryService.ApplyTransactions:input_type -> lexy.inventory.v1.ApplyTransactionsRequest
-	4, // 6: lexy.inventory.v1.InventoryService.ApplyTransactions:output_type -> lexy.inventory.v1.ApplyTransactionsResponse
-	6, // [6:7] is the sub-list for method output_type
-	5, // [5:6] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	8, // 5: lexy.inventory.v1.GetInventoryResponse.items:type_name -> lexy.inventory.v1.Item
+	1, // 6: lexy.inventory.v1.InventoryService.ApplyTransactions:input_type -> lexy.inventory.v1.ApplyTransactionsRequest
+	6, // 7: lexy.inventory.v1.InventoryService.GetInventory:input_type -> lexy.inventory.v1.GetInventoryRequest
+	4, // 8: lexy.inventory.v1.InventoryService.ApplyTransactions:output_type -> lexy.inventory.v1.ApplyTransactionsResponse
+	7, // 9: lexy.inventory.v1.InventoryService.GetInventory:output_type -> lexy.inventory.v1.GetInventoryResponse
+	8, // [8:10] is the sub-list for method output_type
+	6, // [6:8] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_lexy_inventory_v1_inventory_proto_init() }
@@ -444,7 +626,7 @@ func file_lexy_inventory_v1_inventory_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lexy_inventory_v1_inventory_proto_rawDesc), len(file_lexy_inventory_v1_inventory_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
