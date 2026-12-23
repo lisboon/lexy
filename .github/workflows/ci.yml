@@ -81,6 +81,16 @@ jobs:
           persist-credentials: false
       - run: docker compose up --build --detach
       - run: curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/healthz
+      - run: test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST http://localhost:8080/lexy.inventory.v1.InventoryService/GetInventory)" = 401
+      - name: Give an item and read it back
+        run: |
+          call() {
+            curl --fail --silent --show-error "http://localhost:8080/lexy.inventory.v1.InventoryService/$1" \
+              --header "Authorization: Bearer local-development-token-never-use-it-elsewhere" \
+              --header "Content-Type: application/json" --data "$2"
+          }
+          call ApplyTransactions '{"transactions":[{"transactionId":"ci","reason":"ci","changes":[{"playerId":"ci","itemId":"wood","quantity":10}]}]}'
+          call GetInventory '{"playerId":"ci"}' | jq --exit-status '.items == [{"itemId":"wood","quantity":"10"}]'
       - run: test "$(docker image inspect lexy-inventory --format '{{.Size}}')" -lt 30000000
       - if: failure()
         run: docker compose logs
