@@ -9,89 +9,88 @@ import (
 	"context"
 )
 
-const ensureInventory = `-- name: EnsureInventory :exec
+const ensureInventories = `-- name: EnsureInventories :exec
 INSERT INTO inventories (player_id)
-VALUES ($1)
+SELECT unnest($1::text[])
 ON CONFLICT (player_id) DO NOTHING
 `
 
-func (q *Queries) EnsureInventory(ctx context.Context, playerID string) error {
-	_, err := q.db.Exec(ctx, ensureInventory, playerID)
+func (q *Queries) EnsureInventories(ctx context.Context, playerIds []string) error {
+	_, err := q.db.Exec(ctx, ensureInventories, playerIds)
 	return err
 }
 
-const getGrant = `-- name: GetGrant :one
-SELECT id, player_id, item_id, quantity
+const insertGrantItems = `-- name: InsertGrantItems :exec
+INSERT INTO grant_items (grant_id, item_id, quantity)
+SELECT unnest($1::text[]), unnest($2::text[]), unnest($3::bigint[])
+`
+
+type InsertGrantItemsParams struct {
+	GrantIds   []string
+	ItemIds    []string
+	Quantities []int64
+}
+
+func (q *Queries) InsertGrantItems(ctx context.Context, arg InsertGrantItemsParams) error {
+	_, err := q.db.Exec(ctx, insertGrantItems, arg.GrantIds, arg.ItemIds, arg.Quantities)
+	return err
+}
+
+const insertGrants = `-- name: InsertGrants :exec
+INSERT INTO grants (id, player_id, reason, metadata)
+SELECT unnest($1::text[]), unnest($2::text[]), unnest($3::text[]), unnest($4::jsonb[])
+`
+
+type InsertGrantsParams struct {
+	Ids       []string
+	PlayerIds []string
+	Reasons   []string
+	Metadata  [][]byte
+}
+
+func (q *Queries) InsertGrants(ctx context.Context, arg InsertGrantsParams) error {
+	_, err := q.db.Exec(ctx, insertGrants,
+		arg.Ids,
+		arg.PlayerIds,
+		arg.Reasons,
+		arg.Metadata,
+	)
+	return err
+}
+
+const listGrants = `-- name: ListGrants :many
+SELECT grants.id, grants.player_id, grants.reason, grants.metadata, grant_items.item_id, grant_items.quantity
 FROM grants
-WHERE id = $1
+JOIN grant_items ON grant_items.grant_id = grants.id
+WHERE grants.id = ANY ($1::text[])
 `
 
-type GetGrantRow struct {
+type ListGrantsRow struct {
 	ID       string
 	PlayerID string
+	Reason   string
+	Metadata []byte
 	ItemID   string
 	Quantity int64
 }
 
-func (q *Queries) GetGrant(ctx context.Context, id string) (GetGrantRow, error) {
-	row := q.db.QueryRow(ctx, getGrant, id)
-	var i GetGrantRow
-	err := row.Scan(
-		&i.ID,
-		&i.PlayerID,
-		&i.ItemID,
-		&i.Quantity,
-	)
-	return i, err
-}
-
-const insertGrant = `-- name: InsertGrant :execrows
-INSERT INTO grants (id, player_id, item_id, quantity)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (id) DO NOTHING
-`
-
-type InsertGrantParams struct {
-	ID       string
-	PlayerID string
-	ItemID   string
-	Quantity int64
-}
-
-func (q *Queries) InsertGrant(ctx context.Context, arg InsertGrantParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertGrant,
-		arg.ID,
-		arg.PlayerID,
-		arg.ItemID,
-		arg.Quantity,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const listStacks = `-- name: ListStacks :many
-SELECT item_id, quantity
-FROM stacks
-WHERE player_id = $1
-`
-
-type ListStacksRow struct {
-	ItemID   string
-	Quantity int64
-}
-
-func (q *Queries) ListStacks(ctx context.Context, playerID string) ([]ListStacksRow, error) {
-	rows, err := q.db.Query(ctx, listStacks, playerID)
+func (q *Queries) ListGrants(ctx context.Context, ids []string) ([]ListGrantsRow, error) {
+	rows, err := q.db.Query(ctx, listGrants, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListStacksRow
+	var items []ListGrantsRow
 	for rows.Next() {
-		var i ListStacksRow
-		if err := rows.Scan(&i.ItemID, &i.Quantity); err != nil {
+		var i ListGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PlayerID,
+			&i.Reason,
+			&i.Metadata,
+			&i.ItemID,
+			&i.Quantity,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -102,32 +101,65 @@ func (q *Queries) ListStacks(ctx context.Context, playerID string) ([]ListStacks
 	return items, nil
 }
 
-const lockInventory = `-- name: LockInventory :exec
+const listStacks = `-- name: ListStacks :many
+SELECT player_id, item_id, quantity
+FROM stacks
+WHERE player_id = ANY ($1::text[])
+  AND item_id = ANY ($2::text[])
+`
+
+type ListStacksParams struct {
+	PlayerIds []string
+	ItemIds   []string
+}
+
+func (q *Queries) ListStacks(ctx context.Context, arg ListStacksParams) ([]Stack, error) {
+	rows, err := q.db.Query(ctx, listStacks, arg.PlayerIds, arg.ItemIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Stack
+	for rows.Next() {
+		var i Stack
+		if err := rows.Scan(&i.PlayerID, &i.ItemID, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockInventories = `-- name: LockInventories :exec
 SELECT player_id
 FROM inventories
-WHERE player_id = $1
+WHERE player_id = ANY ($1::text[])
+ORDER BY player_id
 FOR UPDATE
 `
 
-func (q *Queries) LockInventory(ctx context.Context, playerID string) error {
-	_, err := q.db.Exec(ctx, lockInventory, playerID)
+func (q *Queries) LockInventories(ctx context.Context, playerIds []string) error {
+	_, err := q.db.Exec(ctx, lockInventories, playerIds)
 	return err
 }
 
-const saveStack = `-- name: SaveStack :exec
+const saveStacks = `-- name: SaveStacks :exec
 INSERT INTO stacks (player_id, item_id, quantity)
-VALUES ($1, $2, $3)
+SELECT unnest($1::text[]), unnest($2::text[]), unnest($3::bigint[])
 ON CONFLICT (player_id, item_id) DO UPDATE
 SET quantity = excluded.quantity
 `
 
-type SaveStackParams struct {
-	PlayerID string
-	ItemID   string
-	Quantity int64
+type SaveStacksParams struct {
+	PlayerIds  []string
+	ItemIds    []string
+	Quantities []int64
 }
 
-func (q *Queries) SaveStack(ctx context.Context, arg SaveStackParams) error {
-	_, err := q.db.Exec(ctx, saveStack, arg.PlayerID, arg.ItemID, arg.Quantity)
+func (q *Queries) SaveStacks(ctx context.Context, arg SaveStacksParams) error {
+	_, err := q.db.Exec(ctx, saveStacks, arg.PlayerIds, arg.ItemIds, arg.Quantities)
 	return err
 }

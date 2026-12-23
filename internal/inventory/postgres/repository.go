@@ -2,13 +2,20 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lisboon/lexy/internal/inventory"
 	"github.com/lisboon/lexy/internal/inventory/postgres/db"
 )
+
+const uniqueViolation = "23505"
 
 type Repository struct {
 	pool *pgxpool.Pool
@@ -18,73 +25,162 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-func (r *Repository) ApplyGrant(ctx context.Context, grant inventory.Grant, apply func(*inventory.Inventory) error) error {
+func (r *Repository) UpdateLedger(ctx context.Context, grants []inventory.Grant, update func(*inventory.Ledger)) error {
+	for {
+		err := r.updateLedger(ctx, grants, update)
+		if !isUniqueViolation(err) {
+			return err
+		}
+	}
+}
+
+func (r *Repository) updateLedger(ctx context.Context, grants []inventory.Grant, update func(*inventory.Ledger)) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
 
-		if err := lockInventory(ctx, queries, grant.PlayerID()); err != nil {
-			return err
-		}
-		if err := insertGrant(ctx, queries, grant); err != nil {
-			return err
-		}
-
-		inv, err := loadInventory(ctx, queries, grant.PlayerID())
+		ledger, err := loadLedger(ctx, queries, grants)
 		if err != nil {
 			return err
 		}
-		if err := apply(inv); err != nil {
-			return err
-		}
-
-		return queries.SaveStack(ctx, db.SaveStackParams{
-			PlayerID: string(grant.PlayerID()),
-			ItemID:   string(grant.ItemID()),
-			Quantity: inv.Quantity(grant.ItemID()),
-		})
+		update(ledger)
+		return saveLedger(ctx, queries, ledger)
 	})
 }
 
-func lockInventory(ctx context.Context, queries *db.Queries, playerID inventory.PlayerID) error {
-	if err := queries.EnsureInventory(ctx, string(playerID)); err != nil {
-		return err
+func loadLedger(ctx context.Context, queries *db.Queries, grants []inventory.Grant) (*inventory.Ledger, error) {
+	var grantIDs, playerIDs, itemIDs []string
+	for _, grant := range grants {
+		grantIDs = append(grantIDs, string(grant.ID()))
+		playerIDs = append(playerIDs, string(grant.PlayerID()))
+		for _, item := range grant.Items() {
+			itemIDs = append(itemIDs, string(item.ID))
+		}
 	}
-	return queries.LockInventory(ctx, string(playerID))
-}
+	playerIDs = sortedUnique(playerIDs)
+	itemIDs = sortedUnique(itemIDs)
 
-func insertGrant(ctx context.Context, queries *db.Queries, grant inventory.Grant) error {
-	params := db.InsertGrantParams{
-		ID:       string(grant.ID()),
-		PlayerID: string(grant.PlayerID()),
-		ItemID:   string(grant.ItemID()),
-		Quantity: grant.Quantity(),
+	if err := queries.EnsureInventories(ctx, playerIDs); err != nil {
+		return nil, err
 	}
-	inserted, err := queries.InsertGrant(ctx, params)
-	if err != nil {
-		return err
+	if err := queries.LockInventories(ctx, playerIDs); err != nil {
+		return nil, err
 	}
-	if inserted > 0 {
-		return nil
-	}
-
-	recorded, err := queries.GetGrant(ctx, params.ID)
-	if err != nil {
-		return err
-	}
-	if db.InsertGrantParams(recorded) != params {
-		return inventory.ErrGrantConflict
-	}
-	return inventory.ErrGrantAlreadyApplied
-}
-
-func loadInventory(ctx context.Context, queries *db.Queries, playerID inventory.PlayerID) (*inventory.Inventory, error) {
-	rows, err := queries.ListStacks(ctx, string(playerID))
+	recorded, err := loadGrants(ctx, queries, grantIDs)
 	if err != nil {
 		return nil, err
 	}
-	stacks := make(map[inventory.ItemID]int64, len(rows))
-	for _, row := range rows {
-		stacks[inventory.ItemID(row.ItemID)] = row.Quantity
+	inventories, err := loadInventories(ctx, queries, playerIDs, itemIDs)
+	if err != nil {
+		return nil, err
 	}
-	return inventory.RestoreInventory(playerID, stacks), nil
+	return inventory.NewLedger(inventories, recorded), nil
+}
+
+func loadGrants(ctx context.Context, queries *db.Queries, ids []string) (map[inventory.GrantID]inventory.Grant, error) {
+	rows, err := queries.ListGrants(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+
+	items := make(map[string][]inventory.Item)
+	for _, row := range rows {
+		items[row.ID] = append(items[row.ID], inventory.Item{ID: inventory.ItemID(row.ItemID), Quantity: row.Quantity})
+	}
+
+	grants := make(map[inventory.GrantID]inventory.Grant, len(items))
+	for _, row := range rows {
+		id := inventory.GrantID(row.ID)
+		if _, ok := grants[id]; ok {
+			continue
+		}
+		var metadata map[string]string
+		if err := json.Unmarshal(row.Metadata, &metadata); err != nil {
+			return nil, err
+		}
+		grants[id] = inventory.RestoreGrant(id, inventory.PlayerID(row.PlayerID), items[row.ID], row.Reason, metadata)
+	}
+	return grants, nil
+}
+
+func loadInventories(ctx context.Context, queries *db.Queries, playerIDs, itemIDs []string) (map[inventory.PlayerID]*inventory.Inventory, error) {
+	rows, err := queries.ListStacks(ctx, db.ListStacksParams{PlayerIds: playerIDs, ItemIds: itemIDs})
+	if err != nil {
+		return nil, err
+	}
+
+	stacks := make(map[inventory.PlayerID]map[inventory.ItemID]int64, len(playerIDs))
+	for _, playerID := range playerIDs {
+		stacks[inventory.PlayerID(playerID)] = make(map[inventory.ItemID]int64)
+	}
+	for _, row := range rows {
+		stacks[inventory.PlayerID(row.PlayerID)][inventory.ItemID(row.ItemID)] = row.Quantity
+	}
+
+	inventories := make(map[inventory.PlayerID]*inventory.Inventory, len(stacks))
+	for playerID, items := range stacks {
+		inventories[playerID] = inventory.RestoreInventory(playerID, items)
+	}
+	return inventories, nil
+}
+
+func saveLedger(ctx context.Context, queries *db.Queries, ledger *inventory.Ledger) error {
+	accepted := slices.SortedFunc(slices.Values(ledger.Accepted()), func(a, b inventory.Grant) int {
+		return strings.Compare(string(a.ID()), string(b.ID()))
+	})
+	if len(accepted) == 0 {
+		return nil
+	}
+
+	type stackKey struct {
+		playerID inventory.PlayerID
+		itemID   inventory.ItemID
+	}
+	var grants db.InsertGrantsParams
+	var grantItems db.InsertGrantItemsParams
+	var stacks db.SaveStacksParams
+	saved := make(map[stackKey]bool)
+
+	for _, grant := range accepted {
+		metadata, err := json.Marshal(grant.Metadata())
+		if err != nil {
+			return err
+		}
+		grants.Ids = append(grants.Ids, string(grant.ID()))
+		grants.PlayerIds = append(grants.PlayerIds, string(grant.PlayerID()))
+		grants.Reasons = append(grants.Reasons, grant.Reason())
+		grants.Metadata = append(grants.Metadata, metadata)
+
+		for _, item := range grant.Items() {
+			grantItems.GrantIds = append(grantItems.GrantIds, string(grant.ID()))
+			grantItems.ItemIds = append(grantItems.ItemIds, string(item.ID))
+			grantItems.Quantities = append(grantItems.Quantities, item.Quantity)
+
+			key := stackKey{playerID: grant.PlayerID(), itemID: item.ID}
+			if saved[key] {
+				continue
+			}
+			saved[key] = true
+			stacks.PlayerIds = append(stacks.PlayerIds, string(key.playerID))
+			stacks.ItemIds = append(stacks.ItemIds, string(key.itemID))
+			stacks.Quantities = append(stacks.Quantities, ledger.Quantity(key.playerID, key.itemID))
+		}
+	}
+
+	if err := queries.InsertGrants(ctx, grants); err != nil {
+		return err
+	}
+	if err := queries.InsertGrantItems(ctx, grantItems); err != nil {
+		return err
+	}
+	return queries.SaveStacks(ctx, stacks)
+}
+
+func sortedUnique(values []string) []string {
+	slices.Sort(values)
+	return slices.Compact(values)
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == uniqueViolation
 }

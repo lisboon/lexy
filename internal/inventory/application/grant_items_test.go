@@ -3,7 +3,7 @@ package application_test
 import (
 	"context"
 	"errors"
-	"math"
+	"fmt"
 	"testing"
 
 	"github.com/lisboon/lexy/internal/inventory"
@@ -11,126 +11,114 @@ import (
 )
 
 type memoryRepository struct {
-	inventories map[inventory.PlayerID]*inventory.Inventory
-	applied     map[inventory.GrantID]inventory.Grant
-	err         error
+	ledger *inventory.Ledger
+	err    error
 }
 
 func newMemoryRepository() *memoryRepository {
-	return &memoryRepository{
-		inventories: make(map[inventory.PlayerID]*inventory.Inventory),
-		applied:     make(map[inventory.GrantID]inventory.Grant),
-	}
+	return &memoryRepository{ledger: inventory.NewLedger(
+		make(map[inventory.PlayerID]*inventory.Inventory),
+		make(map[inventory.GrantID]inventory.Grant),
+	)}
 }
 
-func (r *memoryRepository) ApplyGrant(_ context.Context, grant inventory.Grant, apply func(*inventory.Inventory) error) error {
-	if r.err != nil {
-		return r.err
-	}
-	if recorded, ok := r.applied[grant.ID()]; ok {
-		if recorded != grant {
-			return inventory.ErrGrantConflict
-		}
-		return inventory.ErrGrantAlreadyApplied
-	}
-	inv, ok := r.inventories[grant.PlayerID()]
-	if !ok {
-		inv = inventory.NewInventory(grant.PlayerID())
-		r.inventories[grant.PlayerID()] = inv
-	}
-	if err := apply(inv); err != nil {
+func (r *memoryRepository) UpdateLedger(ctx context.Context, _ []inventory.Grant, update func(*inventory.Ledger)) error {
+	if err := errors.Join(r.err, ctx.Err()); err != nil {
 		return err
 	}
-	r.applied[grant.ID()] = grant
+	update(r.ledger)
 	return nil
 }
 
-func TestGrantItemAddsItemToInventory(t *testing.T) {
-	repository := newMemoryRepository()
-	handler := application.NewGrantItemHandler(repository)
+func request(id string, quantity int64) application.GrantRequest {
+	return application.GrantRequest{
+		GrantID:  id,
+		PlayerID: "player-" + id,
+		Items:    []inventory.Item{{ID: "gold", Quantity: quantity}},
+		Reason:   "test",
+	}
+}
 
-	err := handler.Handle(t.Context(), application.GrantItem{GrantID: "grant-1", PlayerID: "player-1", ItemID: "sword", Quantity: 2})
+func TestGrantItemsReturnsOneResultPerGrant(t *testing.T) {
+	repository := newMemoryRepository()
+	handler := application.NewGrantItemsHandler(repository)
+
+	results, err := handler.Handle(t.Context(), []application.GrantRequest{
+		request("1", 5), request("2", 0), request("3", 7), request("1", 5), request("1", 6),
+	})
 	if err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
-	if got := repository.inventories["player-1"].Quantity("sword"); got != 2 {
-		t.Fatalf("quantity = %d, want 2", got)
+
+	want := []application.GrantResult{
+		{GrantID: "1"},
+		{GrantID: "2", Err: inventory.ErrInvalidQuantity},
+		{GrantID: "3"},
+		{GrantID: "1", Err: inventory.ErrGrantAlreadyApplied},
+		{GrantID: "1", Err: inventory.ErrGrantConflict},
 	}
-}
-
-func TestGrantItemIsIdempotent(t *testing.T) {
-	repository := newMemoryRepository()
-	handler := application.NewGrantItemHandler(repository)
-	cmd := application.GrantItem{GrantID: "grant-1", PlayerID: "player-1", ItemID: "sword", Quantity: 1}
-
-	for range 2 {
-		if err := handler.Handle(t.Context(), cmd); err != nil {
-			t.Fatalf("Handle: %v", err)
+	for i := range want {
+		if results[i].GrantID != want[i].GrantID || !errors.Is(results[i].Err, want[i].Err) {
+			t.Errorf("results[%d] = %+v, want %+v", i, results[i], want[i])
 		}
 	}
-
-	if got := repository.inventories["player-1"].Quantity("sword"); got != 1 {
-		t.Fatalf("quantity = %d, want 1", got)
+	if first, third := repository.ledger.Quantity("player-1", "gold"), repository.ledger.Quantity("player-3", "gold"); first != 5 || third != 7 {
+		t.Fatalf("gold = %d and %d, want 5 and 7", first, third)
 	}
 }
 
-func TestGrantItemRejectsInvalidCommand(t *testing.T) {
+func TestGrantItemsFinishesWhenCallerIsGone(t *testing.T) {
 	repository := newMemoryRepository()
-	handler := application.NewGrantItemHandler(repository)
+	handler := application.NewGrantItemsHandler(repository)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
 
-	err := handler.Handle(t.Context(), application.GrantItem{GrantID: "grant-1", PlayerID: "player-1", ItemID: "sword"})
+	if _, err := handler.Handle(ctx, []application.GrantRequest{request("1", 5)}); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
 
-	if !errors.Is(err, inventory.ErrInvalidQuantity) {
-		t.Fatalf("err = %v, want %v", err, inventory.ErrInvalidQuantity)
+	if got := repository.ledger.Quantity("player-1", "gold"); got != 5 {
+		t.Fatalf("gold = %d, want 5", got)
 	}
 }
 
-func TestGrantItemReturnsRepositoryFailure(t *testing.T) {
+func TestGrantItemsSkipsRepositoryWhenNothingIsValid(t *testing.T) {
 	repository := newMemoryRepository()
 	repository.err = errors.New("database unavailable")
-	handler := application.NewGrantItemHandler(repository)
+	handler := application.NewGrantItemsHandler(repository)
 
-	err := handler.Handle(t.Context(), application.GrantItem{GrantID: "grant-1", PlayerID: "player-1", ItemID: "sword", Quantity: 1})
+	results, err := handler.Handle(t.Context(), []application.GrantRequest{request("1", 0)})
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+
+	if !errors.Is(results[0].Err, inventory.ErrInvalidQuantity) {
+		t.Fatalf("err = %v, want %v", results[0].Err, inventory.ErrInvalidQuantity)
+	}
+}
+
+func TestGrantItemsReturnsRepositoryFailure(t *testing.T) {
+	repository := newMemoryRepository()
+	repository.err = errors.New("database unavailable")
+	handler := application.NewGrantItemsHandler(repository)
+
+	_, err := handler.Handle(t.Context(), []application.GrantRequest{request("1", 5)})
 
 	if !errors.Is(err, repository.err) {
 		t.Fatalf("err = %v, want %v", err, repository.err)
 	}
 }
 
-func TestGrantItemRejectsOverflow(t *testing.T) {
-	repository := newMemoryRepository()
-	handler := application.NewGrantItemHandler(repository)
-	if err := handler.Handle(t.Context(), application.GrantItem{GrantID: "grant-1", PlayerID: "player-1", ItemID: "gold", Quantity: math.MaxInt64}); err != nil {
-		t.Fatalf("Handle: %v", err)
-	}
+func TestGrantItemsLimitsBatchSize(t *testing.T) {
+	handler := application.NewGrantItemsHandler(newMemoryRepository())
 
-	err := handler.Handle(t.Context(), application.GrantItem{GrantID: "grant-2", PlayerID: "player-1", ItemID: "gold", Quantity: 1})
+	for _, size := range []int{0, 101} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			_, err := handler.Handle(t.Context(), make([]application.GrantRequest, size))
 
-	if !errors.Is(err, inventory.ErrQuantityOverflow) {
-		t.Fatalf("err = %v, want %v", err, inventory.ErrQuantityOverflow)
-	}
-}
-
-func TestGrantItemReplayNearTheLimitSucceeds(t *testing.T) {
-	handler := application.NewGrantItemHandler(newMemoryRepository())
-	cmd := application.GrantItem{GrantID: "grant-1", PlayerID: "player-1", ItemID: "gold", Quantity: math.MaxInt64}
-
-	for range 2 {
-		if err := handler.Handle(t.Context(), cmd); err != nil {
-			t.Fatalf("Handle: %v", err)
-		}
-	}
-}
-
-func TestGrantItemRejectsReusedGrantID(t *testing.T) {
-	handler := application.NewGrantItemHandler(newMemoryRepository())
-	if err := handler.Handle(t.Context(), application.GrantItem{GrantID: "grant-1", PlayerID: "player-1", ItemID: "sword", Quantity: 1}); err != nil {
-		t.Fatalf("Handle: %v", err)
-	}
-
-	err := handler.Handle(t.Context(), application.GrantItem{GrantID: "grant-1", PlayerID: "player-1", ItemID: "sword", Quantity: 2})
-
-	if !errors.Is(err, inventory.ErrGrantConflict) {
-		t.Fatalf("err = %v, want %v", err, inventory.ErrGrantConflict)
+			if !errors.Is(err, application.ErrInvalidBatchSize) {
+				t.Fatalf("err = %v, want %v", err, application.ErrInvalidBatchSize)
+			}
+		})
 	}
 }

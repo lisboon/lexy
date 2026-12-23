@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -61,126 +62,192 @@ func run(m *testing.M) (code int, err error) {
 	return m.Run(), nil
 }
 
-func newHandler() *application.GrantItemHandler {
-	return application.NewGrantItemHandler(postgres.NewRepository(pool))
+func newHandler(t *testing.T) *application.GrantItemsHandler {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), "TRUNCATE inventories CASCADE"); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	return application.NewGrantItemsHandler(postgres.NewRepository(pool))
 }
 
-func grantItem(t *testing.T, id string, quantity int64) application.GrantItem {
-	t.Helper()
-	return application.GrantItem{GrantID: t.Name() + id, PlayerID: t.Name(), ItemID: "gold", Quantity: quantity}
+func gold(grantID, playerID string, quantity int64) application.GrantRequest {
+	return application.GrantRequest{
+		GrantID:  grantID,
+		PlayerID: playerID,
+		Items:    []inventory.Item{{ID: "gold", Quantity: quantity}},
+		Reason:   "match_reward",
+		Metadata: map[string]string{"match_id": "123"},
+	}
 }
 
-func assertQuantity(t *testing.T, want int64) {
+func handle(t *testing.T, handler *application.GrantItemsHandler, requests ...application.GrantRequest) []error {
 	t.Helper()
-	var got int64
-	err := pool.QueryRow(t.Context(), "SELECT coalesce(sum(quantity), 0)::bigint FROM stacks WHERE player_id = $1", t.Name()).Scan(&got)
+	results, err := handler.Handle(t.Context(), requests)
 	if err != nil {
-		t.Fatalf("read quantity: %v", err)
-	}
-	if got != want {
-		t.Fatalf("quantity = %d, want %d", got, want)
-	}
-}
-
-func handleConcurrently(t *testing.T, commands []application.GrantItem) {
-	t.Helper()
-	handler := newHandler()
-	results := make(chan error, len(commands))
-	for _, cmd := range commands {
-		go func() { results <- handler.Handle(t.Context(), cmd) }()
-	}
-	for range commands {
-		if err := <-results; err != nil {
-			t.Errorf("Handle: %v", err)
-		}
-	}
-}
-
-func TestGrantsAccumulate(t *testing.T) {
-	handler := newHandler()
-
-	for _, cmd := range []application.GrantItem{grantItem(t, "1", 2), grantItem(t, "2", 3)} {
-		if err := handler.Handle(t.Context(), cmd); err != nil {
-			t.Fatalf("Handle: %v", err)
-		}
-	}
-
-	assertQuantity(t, 5)
-}
-
-func TestConcurrentGrantsAreAllApplied(t *testing.T) {
-	commands := make([]application.GrantItem, 50)
-	for i := range commands {
-		commands[i] = grantItem(t, fmt.Sprint(i), 1)
-	}
-
-	handleConcurrently(t, commands)
-
-	assertQuantity(t, 50)
-}
-
-func TestConcurrentReplaysAreAppliedOnce(t *testing.T) {
-	commands := make([]application.GrantItem, 20)
-	for i := range commands {
-		commands[i] = grantItem(t, "1", 1)
-	}
-
-	handleConcurrently(t, commands)
-
-	assertQuantity(t, 1)
-}
-
-func TestReplayNearTheLimitSucceeds(t *testing.T) {
-	handler := newHandler()
-	cmd := grantItem(t, "1", math.MaxInt64)
-
-	for range 2 {
-		if err := handler.Handle(t.Context(), cmd); err != nil {
-			t.Fatalf("Handle: %v", err)
-		}
-	}
-
-	assertQuantity(t, math.MaxInt64)
-}
-
-func TestRejectedGrantIsNotRecorded(t *testing.T) {
-	handler := newHandler()
-	if err := handler.Handle(t.Context(), grantItem(t, "1", math.MaxInt64)); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
+	errs := make([]error, len(results))
+	for i, result := range results {
+		errs[i] = result.Err
+	}
+	return errs
+}
 
-	err := handler.Handle(t.Context(), grantItem(t, "2", 1))
+func queryInt(t *testing.T, query string, args ...any) int64 {
+	t.Helper()
+	var value int64
+	if err := pool.QueryRow(t.Context(), query, args...).Scan(&value); err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	return value
+}
 
-	if !errors.Is(err, inventory.ErrQuantityOverflow) {
-		t.Fatalf("err = %v, want %v", err, inventory.ErrQuantityOverflow)
+func assertGold(t *testing.T, playerID string, want int64) {
+	t.Helper()
+	got := queryInt(t, "SELECT coalesce(sum(quantity), 0)::bigint FROM stacks WHERE player_id = $1 AND item_id = 'gold'", playerID)
+	if got != want {
+		t.Fatalf("gold of player %s = %d, want %d", playerID, got, want)
 	}
-	assertQuantity(t, math.MaxInt64)
-	var grants int
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM grants WHERE player_id = $1", t.Name()).Scan(&grants); err != nil {
-		t.Fatalf("count grants: %v", err)
+}
+
+func TestRejectedGrantDoesNotAffectTheBatch(t *testing.T) {
+	handler := newHandler(t)
+	handle(t, handler, gold("full", "b", math.MaxInt64))
+
+	errs := handle(t, handler, gold("1", "a", 1), gold("2", "b", 1), gold("3", "c", 1))
+
+	if errs[0] != nil || !errors.Is(errs[1], inventory.ErrQuantityOverflow) || errs[2] != nil {
+		t.Fatalf("errs = %v, want only the second to overflow", errs)
 	}
-	if grants != 1 {
-		t.Fatalf("grants = %d, want 1", grants)
+	assertGold(t, "a", 1)
+	assertGold(t, "b", math.MaxInt64)
+	assertGold(t, "c", 1)
+	if got := queryInt(t, "SELECT count(*) FROM grants WHERE id = $1", "2"); got != 0 {
+		t.Fatalf("recorded rejected grants = %d, want 0", got)
 	}
+}
+
+func TestReplayedBatchIsAppliedOnce(t *testing.T) {
+	handler := newHandler(t)
+	batch := []application.GrantRequest{gold("1", "a", 2), gold("2", "a", 3), gold("3", "b", math.MaxInt64)}
+	handle(t, handler, batch...)
+
+	for i, err := range handle(t, handler, batch...) {
+		if !errors.Is(err, inventory.ErrGrantAlreadyApplied) {
+			t.Errorf("errs[%d] = %v, want %v", i, err, inventory.ErrGrantAlreadyApplied)
+		}
+	}
+
+	assertGold(t, "a", 5)
+	assertGold(t, "b", math.MaxInt64)
 }
 
 func TestReusedGrantIDIsRejected(t *testing.T) {
-	handler := newHandler()
-	original := grantItem(t, "1", 1)
-	if err := handler.Handle(t.Context(), original); err != nil {
-		t.Fatalf("Handle: %v", err)
-	}
+	handler := newHandler(t)
+	handle(t, handler, gold("1", "a", 1))
+	otherReason := gold("1", "a", 1)
+	otherReason.Reason = "chest_opened"
 
-	otherPlayer, otherItem, otherQuantity := original, original, original
-	otherPlayer.PlayerID += "-other"
-	otherItem.ItemID = "silver"
-	otherQuantity.Quantity = 2
-
-	for _, cmd := range []application.GrantItem{otherPlayer, otherItem, otherQuantity} {
-		if err := handler.Handle(t.Context(), cmd); !errors.Is(err, inventory.ErrGrantConflict) {
-			t.Errorf("Handle(%+v) = %v, want %v", cmd, err, inventory.ErrGrantConflict)
+	for i, err := range handle(t, handler, gold("1", "b", 1), gold("1", "a", 2), otherReason) {
+		if !errors.Is(err, inventory.ErrGrantConflict) {
+			t.Errorf("errs[%d] = %v, want %v", i, err, inventory.ErrGrantConflict)
 		}
 	}
 
-	assertQuantity(t, 1)
+	assertGold(t, "a", 1)
+	assertGold(t, "b", 0)
+}
+
+func TestGrantRecordsItsOrigin(t *testing.T) {
+	handler := newHandler(t)
+	handle(t, handler, gold("1", "a", 1))
+
+	got := queryInt(t, "SELECT count(*) FROM grants WHERE id = $1 AND reason = 'match_reward' AND metadata = '{\"match_id\": \"123\"}'", "1")
+
+	if got != 1 {
+		t.Fatalf("grants with origin = %d, want 1", got)
+	}
+}
+
+func TestConcurrentBatchesOnTheSamePlayers(t *testing.T) {
+	const batches, players = 40, 10
+	handler := newHandler(t)
+	failures := make(chan error, batches)
+
+	for batch := range batches {
+		requests := make([]application.GrantRequest, players)
+		for player := range requests {
+			requests[player] = gold(fmt.Sprint(batch, "-", player), fmt.Sprint(player), 1)
+		}
+		if batch%2 == 1 {
+			slices.Reverse(requests)
+		}
+		go func() {
+			results, err := handler.Handle(t.Context(), requests)
+			for _, result := range results {
+				err = errors.Join(err, result.Err)
+			}
+			failures <- err
+		}()
+	}
+	for range batches {
+		if err := <-failures; err != nil {
+			t.Errorf("Handle: %v", err)
+		}
+	}
+
+	for player := range players {
+		assertGold(t, fmt.Sprint(player), batches)
+	}
+}
+
+func TestConcurrentBatchesWithTheSameGrantIDs(t *testing.T) {
+	for round := range 10 {
+		t.Run(fmt.Sprint(round), testConcurrentBatchesWithTheSameGrantIDs)
+	}
+}
+
+func testConcurrentBatchesWithTheSameGrantIDs(t *testing.T) {
+	const batches, grants = 8, 10
+	handler := newHandler(t)
+	type outcome struct {
+		results []application.GrantResult
+		err     error
+	}
+	outcomes := make(chan outcome, batches)
+
+	for batch := range batches {
+		requests := make([]application.GrantRequest, grants)
+		for i := range requests {
+			requests[i] = gold(fmt.Sprint(i), fmt.Sprint(batch, "-", i), 1)
+		}
+		if batch%2 == 1 {
+			slices.Reverse(requests)
+		}
+		go func() {
+			results, err := handler.Handle(t.Context(), requests)
+			outcomes <- outcome{results: results, err: err}
+		}()
+	}
+
+	applied := make(map[string]int)
+	for range batches {
+		got := <-outcomes
+		if got.err != nil {
+			t.Fatalf("Handle: %v", got.err)
+		}
+		for _, result := range got.results {
+			switch {
+			case result.Err == nil:
+				applied[result.GrantID]++
+			case !errors.Is(result.Err, inventory.ErrGrantConflict):
+				t.Errorf("err = %v, want %v", result.Err, inventory.ErrGrantConflict)
+			}
+		}
+	}
+	for i := range grants {
+		if got := applied[fmt.Sprint(i)]; got != 1 {
+			t.Errorf("grant %d applied %d times, want 1", i, got)
+		}
+	}
 }

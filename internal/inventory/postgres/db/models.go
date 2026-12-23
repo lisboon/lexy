@@ -3,3 +3,9 @@
 //   sqlc v1.31.1
 
 package db
+
+type Stack struct {
+	PlayerID string
+	ItemID   string
+	Quantity int64
+}
