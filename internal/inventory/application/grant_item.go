@@ -9,8 +9,7 @@ import (
 )
 
 type Repository interface {
-	Get(ctx context.Context, playerID inventory.PlayerID) (*inventory.Inventory, error)
-	Save(ctx context.Context, inv *inventory.Inventory, grant inventory.Grant) error
+	ApplyGrant(ctx context.Context, grant inventory.Grant, apply func(*inventory.Inventory) error) error
 }
 
 type GrantItem struct {
@@ -39,18 +38,11 @@ func (h *GrantItemHandler) Handle(ctx context.Context, cmd GrantItem) error {
 		return err
 	}
 
-	inv, err := h.repository.Get(ctx, grant.PlayerID())
-	if err != nil {
-		return fmt.Errorf("load inventory: %w", err)
-	}
-
-	if err := inv.Apply(grant); err != nil {
-		return err
-	}
-
-	err = h.repository.Save(ctx, inv, grant)
+	err = h.repository.ApplyGrant(ctx, grant, func(inv *inventory.Inventory) error {
+		return inv.Apply(grant)
+	})
 	if err != nil && !errors.Is(err, inventory.ErrGrantAlreadyApplied) {
-		return fmt.Errorf("save inventory: %w", err)
+		return fmt.Errorf("apply grant: %w", err)
 	}
 	return nil
 }
