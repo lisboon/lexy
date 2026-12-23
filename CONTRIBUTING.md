@@ -41,7 +41,7 @@ docs: add adr for the event bus
 
 ## Code
 
-- Go code is formatted with `gofmt` and passes `go vet` and the tests.
+- Go code follows [ADR 0005](docs/adr/0005-go-style-and-package-layout.md) and passes `golangci-lint run` and `go test ./...`.
 - Names explain the code; comments only explain a reason the code cannot show.
 - No dead code and no unused dependencies.
 - Tests describe behavior, not implementation.
