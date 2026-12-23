@@ -3,16 +3,43 @@ syntax = "proto3";
 package lexy.inventory.v1;
 
 service InventoryService {
-  rpc GrantItem(GrantItemRequest) returns (GrantItemResponse) {
+  rpc GrantItems(GrantItemsRequest) returns (GrantItemsResponse) {
     option idempotency_level = IDEMPOTENT;
   }
 }
 
-message GrantItemRequest {
-  string grant_id = 1;
-  string player_id = 2;
-  string item_id = 3;
-  int64 quantity = 4;
+message GrantItemsRequest {
+  repeated Grant grants = 1;
 }
 
-message GrantItemResponse {}
+message Grant {
+  string grant_id = 1;
+  string player_id = 2;
+  repeated ItemQuantity items = 3;
+  string reason = 4;
+  map<string, string> metadata = 5;
+}
+
+message ItemQuantity {
+  string item_id = 1;
+  int64 quantity = 2;
+}
+
+message GrantItemsResponse {
+  repeated GrantResult results = 1;
+}
+
+message GrantResult {
+  string grant_id = 1;
+  GrantStatus status = 2;
+  string message = 3;
+}
+
+enum GrantStatus {
+  GRANT_STATUS_UNSPECIFIED = 0;
+  GRANT_STATUS_APPLIED = 1;
+  GRANT_STATUS_ALREADY_APPLIED = 2;
+  GRANT_STATUS_INVALID = 3;
+  GRANT_STATUS_CONFLICT = 4;
+  GRANT_STATUS_QUANTITY_OVERFLOW = 5;
+}
