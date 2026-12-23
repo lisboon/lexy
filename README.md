@@ -35,7 +35,7 @@ Lexy is the backend a multiplayer game needs around its game servers: player inv
 Game client ──HTTP/JSON (Connect)──► Lexy services
                                        ├── matchmaking   queue and tickets
                                        ├── session       asks Agones for a game server
-Game server ──service token────────►   └── inventory     items and idempotent grants
+Game server ──service token───────────►└── inventory     items and idempotent grants
                                               │
                                  events ── NATS JetStream ──► subscribers
 
