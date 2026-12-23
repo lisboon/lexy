@@ -1,0 +1,204 @@
+package rpc_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	inventoryv1 "github.com/lisboon/lexy/gen/lexy/inventory/v1"
+	"github.com/lisboon/lexy/gen/lexy/inventory/v1/inventoryv1connect"
+	"github.com/lisboon/lexy/internal/inventory"
+	"github.com/lisboon/lexy/internal/inventory/application"
+	"github.com/lisboon/lexy/internal/inventory/rpc"
+)
+
+type repositoryFunc func(ctx context.Context, update func(*inventory.Ledger)) error
+
+func (f repositoryFunc) UpdateLedger(ctx context.Context, _ []inventory.Grant, update func(*inventory.Ledger)) error {
+	return f(ctx, update)
+}
+
+func newLedger() *inventory.Ledger {
+	return inventory.NewLedger(
+		make(map[inventory.PlayerID]*inventory.Inventory),
+		make(map[inventory.GrantID]inventory.Grant),
+	)
+}
+
+func inMemory() repositoryFunc {
+	ledger := newLedger()
+	return func(_ context.Context, update func(*inventory.Ledger)) error {
+		update(ledger)
+		return nil
+	}
+}
+
+func newHandler(repository application.Repository) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle(rpc.NewHandler(application.NewGrantItemsHandler(repository), slog.New(slog.DiscardHandler)))
+	return mux
+}
+
+func startServer(t *testing.T, handler http.Handler) *httptest.Server {
+	t.Helper()
+	server := httptest.NewUnstartedServer(handler)
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	return server
+}
+
+func gold(grantID, playerID string, quantity int64) *inventoryv1.Grant {
+	return &inventoryv1.Grant{
+		GrantId:  grantID,
+		PlayerId: playerID,
+		Items:    []*inventoryv1.ItemQuantity{{ItemId: "gold", Quantity: quantity}},
+		Reason:   "match_reward",
+	}
+}
+
+func TestGrantItemsReportsEveryStatus(t *testing.T) {
+	protocols := map[string][]connect.ClientOption{
+		"connect": nil,
+		"json":    {connect.WithProtoJSON()},
+		"grpc":    {connect.WithGRPC()},
+	}
+	for name, options := range protocols {
+		t.Run(name, func(t *testing.T) {
+			server := startServer(t, newHandler(inMemory()))
+			client := inventoryv1connect.NewInventoryServiceClient(server.Client(), server.URL, options...)
+
+			response, err := client.GrantItems(t.Context(), &inventoryv1.GrantItemsRequest{Grants: []*inventoryv1.Grant{
+				gold("1", "a", math.MaxInt64), gold("1", "a", math.MaxInt64), gold("1", "a", 1), gold("2", "a", 1), gold("3", "b", 0),
+			}})
+			if err != nil {
+				t.Fatalf("GrantItems: %v", err)
+			}
+
+			want := []inventoryv1.GrantStatus{
+				inventoryv1.GrantStatus_GRANT_STATUS_APPLIED,
+				inventoryv1.GrantStatus_GRANT_STATUS_ALREADY_APPLIED,
+				inventoryv1.GrantStatus_GRANT_STATUS_CONFLICT,
+				inventoryv1.GrantStatus_GRANT_STATUS_QUANTITY_OVERFLOW,
+				inventoryv1.GrantStatus_GRANT_STATUS_INVALID,
+			}
+			if len(response.GetResults()) != len(want) {
+				t.Fatalf("got %d results, want %d", len(response.GetResults()), len(want))
+			}
+			for i, result := range response.GetResults() {
+				if result.GetStatus() != want[i] {
+					t.Errorf("results[%d] = %v, want %v", i, result, want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestGrantItemsAcceptsPlainJSON(t *testing.T) {
+	server := startServer(t, newHandler(inMemory()))
+	body := `{"grants":[{"grantId":"1","playerId":"a","items":[{"itemId":"gold","quantity":5}],"reason":"match_reward"}]}`
+
+	response, err := server.Client().Post(
+		server.URL+inventoryv1connect.InventoryServiceGrantItemsProcedure, "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("Post: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	got, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("ReadAll: %v", err)
+	}
+
+	if response.StatusCode != http.StatusOK || !strings.Contains(string(got), "GRANT_STATUS_APPLIED") {
+		t.Fatalf("status = %d, body = %s", response.StatusCode, got)
+	}
+}
+
+func TestGrantItemsRejectsWholeCall(t *testing.T) {
+	failure := errors.New("password of the database")
+	failing := repositoryFunc(func(context.Context, func(*inventory.Ledger)) error { return failure })
+	oversized := gold("1", "a", 1)
+	oversized.Reason = strings.Repeat("a", 5<<20)
+
+	tests := map[string]struct {
+		repository application.Repository
+		grants     []*inventoryv1.Grant
+		want       connect.Code
+	}{
+		"empty batch":      {inMemory(), nil, connect.CodeInvalidArgument},
+		"oversized body":   {inMemory(), []*inventoryv1.Grant{oversized}, connect.CodeResourceExhausted},
+		"database failure": {failing, []*inventoryv1.Grant{gold("1", "a", 1)}, connect.CodeUnavailable},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			server := startServer(t, newHandler(test.repository))
+			client := inventoryv1connect.NewInventoryServiceClient(server.Client(), server.URL)
+
+			_, err := client.GrantItems(t.Context(), &inventoryv1.GrantItemsRequest{Grants: test.grants})
+
+			if connect.CodeOf(err) != test.want {
+				t.Fatalf("err = %v, want code %v", err, test.want)
+			}
+			if strings.Contains(err.Error(), failure.Error()) {
+				t.Fatalf("err = %v, leaks the cause", err)
+			}
+		})
+	}
+}
+
+func TestGrantItemsFinishesAfterCallerDisconnects(t *testing.T) {
+	protocols := map[string][]connect.ClientOption{
+		"connect": nil,
+		"grpc":    {connect.WithGRPC()},
+	}
+	for name, options := range protocols {
+		t.Run(name, func(t *testing.T) {
+			received := make(chan struct{})
+			disconnected := make(chan struct{})
+			finished := make(chan error, 1)
+			ledger := newLedger()
+			handler := newHandler(repositoryFunc(func(ctx context.Context, update func(*inventory.Ledger)) error {
+				close(received)
+				<-disconnected
+				update(ledger)
+				finished <- ctx.Err()
+				return ctx.Err()
+			}))
+			server := startServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				context.AfterFunc(r.Context(), func() { close(disconnected) })
+				handler.ServeHTTP(w, r)
+			}))
+			client := inventoryv1connect.NewInventoryServiceClient(server.Client(), server.URL, options...)
+			ctx, disconnect := context.WithCancel(t.Context())
+			go func() {
+				<-received
+				disconnect()
+			}()
+
+			if _, err := client.GrantItems(ctx, &inventoryv1.GrantItemsRequest{Grants: []*inventoryv1.Grant{gold("1", "a", 5)}}); connect.CodeOf(err) != connect.CodeCanceled {
+				t.Fatalf("err = %v, want code %v", err, connect.CodeCanceled)
+			}
+
+			select {
+			case err := <-finished:
+				if err != nil {
+					t.Fatalf("batch was interrupted: %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("batch did not finish")
+			}
+			if got := ledger.Quantity("a", "gold"); got != 5 {
+				t.Fatalf("gold = %d, want 5", got)
+			}
+		})
+	}
+}
