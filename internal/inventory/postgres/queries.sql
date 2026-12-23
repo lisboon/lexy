@@ -1,7 +1,12 @@
--- name: EnsureInventories :exec
+-- name: EnsureInventories :many
 INSERT INTO inventories (player_id)
 SELECT unnest(@player_ids::text[])
-ON CONFLICT (player_id) DO NOTHING;
+ON CONFLICT (player_id) DO NOTHING
+RETURNING player_id;
+
+-- name: DeleteInventories :exec
+DELETE FROM inventories
+WHERE player_id = ANY (@player_ids::text[]);
 
 -- name: LockInventories :exec
 SELECT player_id

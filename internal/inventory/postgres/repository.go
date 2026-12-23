@@ -38,38 +38,45 @@ func (r *Repository) updateLedger(ctx context.Context, grants []inventory.Grant,
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
 
+		created, err := lockInventories(ctx, queries, grants)
+		if err != nil {
+			return err
+		}
 		ledger, err := loadLedger(ctx, queries, grants)
 		if err != nil {
 			return err
 		}
 		update(ledger)
-		return saveLedger(ctx, queries, ledger)
+		if err := saveLedger(ctx, queries, ledger); err != nil {
+			return err
+		}
+		return deleteUnusedInventories(ctx, queries, created, ledger.Accepted())
 	})
 }
 
+func lockInventories(ctx context.Context, queries *db.Queries, grants []inventory.Grant) ([]string, error) {
+	playerIDs := playerIDsOf(grants)
+	created, err := queries.EnsureInventories(ctx, playerIDs)
+	if err != nil {
+		return nil, err
+	}
+	return created, queries.LockInventories(ctx, playerIDs)
+}
+
 func loadLedger(ctx context.Context, queries *db.Queries, grants []inventory.Grant) (*inventory.Ledger, error) {
-	var grantIDs, playerIDs, itemIDs []string
+	var grantIDs, itemIDs []string
 	for _, grant := range grants {
 		grantIDs = append(grantIDs, string(grant.ID()))
-		playerIDs = append(playerIDs, string(grant.PlayerID()))
 		for _, item := range grant.Items() {
 			itemIDs = append(itemIDs, string(item.ID))
 		}
 	}
-	playerIDs = sortedUnique(playerIDs)
-	itemIDs = sortedUnique(itemIDs)
 
-	if err := queries.EnsureInventories(ctx, playerIDs); err != nil {
-		return nil, err
-	}
-	if err := queries.LockInventories(ctx, playerIDs); err != nil {
-		return nil, err
-	}
 	recorded, err := loadGrants(ctx, queries, grantIDs)
 	if err != nil {
 		return nil, err
 	}
-	inventories, err := loadInventories(ctx, queries, playerIDs, itemIDs)
+	inventories, err := loadInventories(ctx, queries, playerIDsOf(grants), sortedUnique(itemIDs))
 	if err != nil {
 		return nil, err
 	}
@@ -173,6 +180,25 @@ func saveLedger(ctx context.Context, queries *db.Queries, ledger *inventory.Ledg
 		return err
 	}
 	return queries.SaveStacks(ctx, stacks)
+}
+
+func deleteUnusedInventories(ctx context.Context, queries *db.Queries, created []string, accepted []inventory.Grant) error {
+	used := playerIDsOf(accepted)
+	unused := slices.DeleteFunc(created, func(playerID string) bool {
+		return slices.Contains(used, playerID)
+	})
+	if len(unused) == 0 {
+		return nil
+	}
+	return queries.DeleteInventories(ctx, unused)
+}
+
+func playerIDsOf(grants []inventory.Grant) []string {
+	playerIDs := make([]string, len(grants))
+	for i, grant := range grants {
+		playerIDs[i] = string(grant.PlayerID())
+	}
+	return sortedUnique(playerIDs)
 }
 
 func sortedUnique(values []string) []string {

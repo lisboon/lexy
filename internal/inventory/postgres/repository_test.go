@@ -158,6 +158,19 @@ func TestReusedGrantIDIsRejected(t *testing.T) {
 	assertGold(t, "b", 0)
 }
 
+func TestRejectedGrantLeavesNoInventory(t *testing.T) {
+	handler := newHandler(t)
+	handle(t, handler, gold("1", "a", 1))
+
+	handle(t, handler, gold("1", "b", 1), gold("2", "c", 1))
+
+	if got := queryInt(t, "SELECT count(*) FROM inventories WHERE player_id = 'b'"); got != 0 {
+		t.Fatalf("inventories of the rejected player = %d, want 0", got)
+	}
+	assertGold(t, "a", 1)
+	assertGold(t, "c", 1)
+}
+
 func TestGrantRecordsItsOrigin(t *testing.T) {
 	handler := newHandler(t)
 	handle(t, handler, gold("1", "a", 1))
@@ -249,5 +262,8 @@ func testConcurrentBatchesWithTheSameGrantIDs(t *testing.T) {
 		if got := applied[fmt.Sprint(i)]; got != 1 {
 			t.Errorf("grant %d applied %d times, want 1", i, got)
 		}
+	}
+	if got := queryInt(t, "SELECT count(*) FROM inventories"); got != grants {
+		t.Errorf("inventories = %d, want %d", got, grants)
 	}
 }

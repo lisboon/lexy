@@ -9,15 +9,41 @@ import (
 	"context"
 )
 
-const ensureInventories = `-- name: EnsureInventories :exec
+const deleteInventories = `-- name: DeleteInventories :exec
+DELETE FROM inventories
+WHERE player_id = ANY ($1::text[])
+`
+
+func (q *Queries) DeleteInventories(ctx context.Context, playerIds []string) error {
+	_, err := q.db.Exec(ctx, deleteInventories, playerIds)
+	return err
+}
+
+const ensureInventories = `-- name: EnsureInventories :many
 INSERT INTO inventories (player_id)
 SELECT unnest($1::text[])
 ON CONFLICT (player_id) DO NOTHING
+RETURNING player_id
 `
 
-func (q *Queries) EnsureInventories(ctx context.Context, playerIds []string) error {
-	_, err := q.db.Exec(ctx, ensureInventories, playerIds)
-	return err
+func (q *Queries) EnsureInventories(ctx context.Context, playerIds []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, ensureInventories, playerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var player_id string
+		if err := rows.Scan(&player_id); err != nil {
+			return nil, err
+		}
+		items = append(items, player_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertGrantItems = `-- name: InsertGrantItems :exec
