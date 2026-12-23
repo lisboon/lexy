@@ -12,6 +12,8 @@ One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is n
 | [0004](0004-apache-2-license.md) | Apache License 2.0 | Accepted |
 | [0005](0005-go-style-and-package-layout.md) | Go style and package layout | Accepted |
 | [0006](0006-postgresql-access-with-pgx-sqlc-and-atlas.md) | PostgreSQL access with pgx, sqlc and Atlas | Accepted |
+| [0007](0007-grant-items-in-batches.md) | Grant items in batches with one result per player | Accepted |
+| [0008](0008-one-deployment-per-game.md) | One deployment per game | Accepted |
 
 ## Template
 
