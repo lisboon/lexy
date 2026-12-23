@@ -24,3 +24,11 @@ func (g Grant) ID() GrantID {
 func (g Grant) PlayerID() PlayerID {
 	return g.playerID
 }
+
+func (g Grant) ItemID() ItemID {
+	return g.itemID
+}
+
+func (g Grant) Quantity() int64 {
+	return g.quantity
+}

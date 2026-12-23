@@ -11,6 +11,10 @@ func NewInventory(playerID PlayerID) *Inventory {
 	return &Inventory{playerID: playerID, stacks: make(map[ItemID]int64)}
 }
 
+func RestoreInventory(playerID PlayerID, stacks map[ItemID]int64) *Inventory {
+	return &Inventory{playerID: playerID, stacks: stacks}
+}
+
 func (i *Inventory) Quantity(itemID ItemID) int64 {
 	return i.stacks[itemID]
 }

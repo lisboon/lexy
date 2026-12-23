@@ -11,6 +11,7 @@ One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is n
 | [0003](0003-nats-jetstream-as-event-bus.md) | NATS JetStream as the event bus | Accepted |
 | [0004](0004-apache-2-license.md) | Apache License 2.0 | Accepted |
 | [0005](0005-go-style-and-package-layout.md) | Go style and package layout | Accepted |
+| [0006](0006-postgresql-access-with-pgx-sqlc-and-atlas.md) | PostgreSQL access with pgx, sqlc and Atlas | Accepted |
 
 ## Template
 
