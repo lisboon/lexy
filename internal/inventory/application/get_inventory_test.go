@@ -69,8 +69,8 @@ func TestGetInventoryRejectsInvalidRequest(t *testing.T) {
 		request application.InventoryRequest
 		want    error
 	}{
-		{"empty player id", application.InventoryRequest{}, inventory.ErrInvalidID},
-		{"null byte in page token", application.InventoryRequest{PlayerID: "a", PageToken: "a\x00b"}, inventory.ErrInvalidID},
+		{"empty player id", application.InventoryRequest{}, inventory.ErrInvalidPlayerID},
+		{"null byte in page token", application.InventoryRequest{PlayerID: "a", PageToken: "a\x00b"}, application.ErrInvalidPageToken},
 		{"negative page size", application.InventoryRequest{PlayerID: "a", PageSize: -1}, application.ErrInvalidPageSize},
 	}
 	for _, tt := range tests {

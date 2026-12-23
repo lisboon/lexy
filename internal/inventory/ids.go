@@ -10,14 +10,14 @@ type (
 
 func NewPlayerID(value string) (PlayerID, error) {
 	if !isToken(value) {
-		return "", ErrInvalidID
+		return "", ErrInvalidPlayerID
 	}
 	return PlayerID(value), nil
 }
 
 func NewItemID(value string) (ItemID, error) {
 	if !isToken(value) {
-		return "", ErrInvalidID
+		return "", ErrInvalidItemID
 	}
 	return ItemID(value), nil
 }

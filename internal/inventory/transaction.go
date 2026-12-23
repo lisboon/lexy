@@ -28,7 +28,7 @@ type Transaction struct {
 
 func NewTransaction(id TransactionID, changes []Change, reason string, metadata map[string]string) (Transaction, error) {
 	if !isToken(string(id)) {
-		return Transaction{}, ErrInvalidID
+		return Transaction{}, ErrInvalidTransactionID
 	}
 	if len(changes) == 0 || len(changes) > maxChanges {
 		return Transaction{}, ErrInvalidChanges
@@ -88,8 +88,11 @@ func (t Transaction) Equal(other Transaction) bool {
 func quantitiesOf(playerID PlayerID, changes []Change) (map[ItemID]int64, error) {
 	quantities := make(map[ItemID]int64, len(changes))
 	for _, change := range changes {
-		if !isToken(string(change.PlayerID)) || !isToken(string(change.ItemID)) {
-			return nil, ErrInvalidID
+		if !isToken(string(change.PlayerID)) {
+			return nil, ErrInvalidPlayerID
+		}
+		if !isToken(string(change.ItemID)) {
+			return nil, ErrInvalidItemID
 		}
 		if change.PlayerID != playerID {
 			return nil, ErrManyPlayers

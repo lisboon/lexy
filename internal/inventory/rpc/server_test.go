@@ -252,6 +252,7 @@ func TestGetInventoryRejectsCall(t *testing.T) {
 	}{
 		"no player":          {&inventoryv1.GetInventoryRequest{}, connect.CodeInvalidArgument},
 		"negative page size": {&inventoryv1.GetInventoryRequest{PlayerId: "a", PageSize: -1}, connect.CodeInvalidArgument},
+		"invalid page token": {&inventoryv1.GetInventoryRequest{PlayerId: "a", PageToken: "a b"}, connect.CodeInvalidArgument},
 		"database failure":   {&inventoryv1.GetInventoryRequest{PlayerId: "a"}, connect.CodeUnavailable},
 	}
 	for name, test := range tests {

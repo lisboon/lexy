@@ -10,7 +10,10 @@ import (
 
 const maxPageSize = 1000
 
-var ErrInvalidPageSize = errors.New("inventory: page size must not be negative")
+var (
+	ErrInvalidPageSize  = errors.New("inventory: page size must not be negative")
+	ErrInvalidPageToken = errors.New("inventory: page token must come from the previous page")
+)
 
 type StackReader interface {
 	ListStacks(ctx context.Context, playerID inventory.PlayerID, after inventory.ItemID, limit int32) ([]inventory.Stack, error)
@@ -65,7 +68,11 @@ func parsePageToken(token string) (inventory.ItemID, error) {
 	if token == "" {
 		return "", nil
 	}
-	return inventory.NewItemID(token)
+	after, err := inventory.NewItemID(token)
+	if err != nil {
+		return "", ErrInvalidPageToken
+	}
+	return after, nil
 }
 
 func pageSizeOf(requested int32) (int32, error) {

@@ -48,7 +48,7 @@ func (s *server) GetInventory(ctx context.Context, request *inventoryv1.GetInven
 		PageSize:  request.GetPageSize(),
 		PageToken: request.GetPageToken(),
 	})
-	if errors.Is(err, inventory.ErrInvalidID) || errors.Is(err, application.ErrInvalidPageSize) {
+	if errors.Is(err, inventory.ErrInvalidPlayerID) || errors.Is(err, application.ErrInvalidPageSize) || errors.Is(err, application.ErrInvalidPageToken) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
 	}
 	if err != nil {

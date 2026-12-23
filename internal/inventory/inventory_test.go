@@ -57,11 +57,11 @@ func TestNewTransactionRejectsInvalidInput(t *testing.T) {
 		modify func(*input)
 		want   error
 	}{
-		{"empty transaction id", func(in *input) { in.id = "" }, inventory.ErrInvalidID},
-		{"long transaction id", func(in *input) { in.id = inventory.TransactionID(strings.Repeat("a", 129)) }, inventory.ErrInvalidID},
-		{"empty player id", func(in *input) { in.changes[0].PlayerID = "" }, inventory.ErrInvalidID},
-		{"null byte in player id", func(in *input) { in.changes[0].PlayerID = "a\x00b" }, inventory.ErrInvalidID},
-		{"space in item id", func(in *input) { in.changes[0].ItemID = "a b" }, inventory.ErrInvalidID},
+		{"empty transaction id", func(in *input) { in.id = "" }, inventory.ErrInvalidTransactionID},
+		{"long transaction id", func(in *input) { in.id = inventory.TransactionID(strings.Repeat("a", 129)) }, inventory.ErrInvalidTransactionID},
+		{"empty player id", func(in *input) { in.changes[0].PlayerID = "" }, inventory.ErrInvalidPlayerID},
+		{"null byte in player id", func(in *input) { in.changes[0].PlayerID = "a\x00b" }, inventory.ErrInvalidPlayerID},
+		{"space in item id", func(in *input) { in.changes[0].ItemID = "a b" }, inventory.ErrInvalidItemID},
 		{"no changes", func(in *input) { in.changes = nil }, inventory.ErrInvalidChanges},
 		{"too many changes", func(in *input) { in.changes = manyChanges }, inventory.ErrInvalidChanges},
 		{"repeated item", func(in *input) { in.changes = append(in.changes, change("sword", -1)) }, inventory.ErrInvalidChanges},
