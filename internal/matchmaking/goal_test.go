@@ -314,3 +314,32 @@ func TestQueueAndTicketKeepTheirOwnValues(t *testing.T) {
 		t.Fatalf("matches = %q, want \"pair v ana+bia\"", got)
 	}
 }
+
+func TestGoalIsIdeal(t *testing.T) {
+	bonus := map[int]float64{2: 100}
+	tests := []struct {
+		name string
+		goal matchmaking.Goal
+		want bool
+	}{
+		{"spread at the ideal", spread("skill", 300, 300), true},
+		{"spread beyond the ideal", spread("skill", 299, 300), false},
+		{"balance at the ideal", balance("skill", 50, 300), true},
+		{"balance beyond the ideal", balance("skill", 49, 300), false},
+		{"balance with a bonus", withBonus(balance("skill", 50, 300), bonus), true},
+		{"balance beyond the ideal with a bonus", withBonus(balance("skill", 49, 300), bonus), false},
+	}
+	anything := matchmaking.Range{Min: 1, Max: 2}
+	queue := queueWithGoals(t, exactly(2), anything, spread("skill", 1000, 1000))
+	matches := queue.FormMatches(ticketsFor(t, queue, []group{skilled(2, 1500), skilled(1, 1400), skilled(1, 1700)}), start)
+	if got := describe(matches); got != "0 v 1+2" {
+		t.Fatalf("matches = %q, want \"0 v 1+2\"", got)
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.goal.IsIdeal(matches[0]); got != tt.want {
+				t.Fatalf("IsIdeal = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
