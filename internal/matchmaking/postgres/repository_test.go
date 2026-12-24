@@ -421,6 +421,7 @@ func TestConcurrentTicketsOfTheSamePlayers(t *testing.T) {
 
 func TestMatchesStayWholeWhenConnectionsDie(t *testing.T) {
 	const tickets, instances = 400, 3
+	t.Cleanup(pool.Reset)
 	service := newService(t)
 	service.now = time.Now()
 	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
