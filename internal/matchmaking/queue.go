@@ -21,11 +21,11 @@ type Queue struct {
 	name           QueueName
 	teams          Range
 	teamSize       Range
-	fillWait       time.Duration
+	patience       time.Duration
 	ticketLifetime time.Duration
 }
 
-func NewQueue(name QueueName, teams, teamSize Range, fillWait, ticketLifetime time.Duration) (Queue, error) {
+func NewQueue(name QueueName, teams, teamSize Range, patience, ticketLifetime time.Duration) (Queue, error) {
 	if !isToken(string(name)) {
 		return Queue{}, ErrInvalidQueueName
 	}
@@ -38,14 +38,14 @@ func NewQueue(name QueueName, teams, teamSize Range, fillWait, ticketLifetime ti
 	if ticketLifetime < minTicketLifetime || ticketLifetime > maxTicketLifetime {
 		return Queue{}, ErrInvalidTicketLifetime
 	}
-	if fillWait < 0 || fillWait >= ticketLifetime {
-		return Queue{}, ErrInvalidFillWait
+	if patience < 0 || patience >= ticketLifetime {
+		return Queue{}, ErrInvalidPatience
 	}
 	return Queue{
 		name:           name,
 		teams:          teams,
 		teamSize:       teamSize,
-		fillWait:       fillWait,
+		patience:       patience,
 		ticketLifetime: ticketLifetime,
 	}, nil
 }

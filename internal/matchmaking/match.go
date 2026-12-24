@@ -52,7 +52,7 @@ func (q Queue) formFull(pool *pool) (Match, bool) {
 
 func (q Queue) formPartial(pool *pool, now time.Time) (Match, bool) {
 	return q.form(pool, q.teams.Min, q.teamSize, func(first *Ticket) bool {
-		return now.Sub(first.createdAt) >= q.fillWait
+		return now.Sub(first.createdAt) >= q.patience
 	})
 }
 

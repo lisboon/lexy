@@ -43,7 +43,7 @@ func TestNewQueueRejectsInvalidInput(t *testing.T) {
 		name     matchmaking.QueueName
 		teams    matchmaking.Range
 		teamSize matchmaking.Range
-		fillWait time.Duration
+		patience time.Duration
 		lifetime time.Duration
 	}
 	tests := []struct {
@@ -59,15 +59,15 @@ func TestNewQueueRejectsInvalidInput(t *testing.T) {
 		{"too many players in a team", func(in *input) { in.teamSize.Max = 51 }, matchmaking.ErrInvalidTeamSize},
 		{"short lifetime", func(in *input) { in.lifetime = time.Millisecond }, matchmaking.ErrInvalidTicketLifetime},
 		{"long lifetime", func(in *input) { in.lifetime = 2 * time.Hour }, matchmaking.ErrInvalidTicketLifetime},
-		{"negative fill wait", func(in *input) { in.fillWait = -1 }, matchmaking.ErrInvalidFillWait},
-		{"fill wait as long as the lifetime", func(in *input) { in.fillWait = in.lifetime }, matchmaking.ErrInvalidFillWait},
+		{"negative patience", func(in *input) { in.patience = -1 }, matchmaking.ErrInvalidPatience},
+		{"patience as long as the lifetime", func(in *input) { in.patience = in.lifetime }, matchmaking.ErrInvalidPatience},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			in := input{name: "ranked", teams: exactly(2), teamSize: exactly(5), lifetime: time.Minute}
 			tt.modify(&in)
 
-			_, err := matchmaking.NewQueue(in.name, in.teams, in.teamSize, in.fillWait, in.lifetime)
+			_, err := matchmaking.NewQueue(in.name, in.teams, in.teamSize, in.patience, in.lifetime)
 
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
