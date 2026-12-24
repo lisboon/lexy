@@ -143,15 +143,22 @@ func (q Queue) reach(overdue bool) float64 {
 	reach := float64(NoLimit)
 	for _, goal := range q.spreads {
 		if goal.Signal == q.signal {
-			reach = goal.accepted(overdue) / 2
+			reach = q.reachOf(goal, overdue)
 		}
 	}
 	return reach
 }
 
+func (q Queue) reachOf(goal Goal, overdue bool) float64 {
+	if q.teams.Max*q.teamSize.Max == 2 {
+		return goal.accepted(overdue)
+	}
+	return goal.accepted(overdue) / 2
+}
+
 func (q Queue) isClose(a, b *Ticket, overdue bool) bool {
 	for _, goal := range q.spreads {
-		if math.Abs(a.signals[goal.Signal]-b.signals[goal.Signal]) > goal.accepted(overdue)/2 {
+		if math.Abs(a.signals[goal.Signal]-b.signals[goal.Signal]) > q.reachOf(goal, overdue) {
 			return false
 		}
 	}

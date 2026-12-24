@@ -131,10 +131,12 @@ func TestFormMatchesWithGoals(t *testing.T) {
 	}{
 		{"nearest skill first", exactly(2), exactly(1), []matchmaking.Goal{skill}, solos(1500, 1540, 1490, 1545), soon, "0 v 2 | 1 v 3"},
 		{"the oldest of equal skill first", exactly(2), exactly(1), []matchmaking.Goal{skill}, solos(1500, 1500, 1500), soon, "0 v 1"},
-		{"at the ideal", exactly(2), exactly(1), []matchmaking.Goal{skill}, solos(1500, 1550), soon, "0 v 1"},
-		{"beyond the ideal before the patience ends", exactly(2), exactly(1), []matchmaking.Goal{skill}, solos(1500, 1551), soon, ""},
-		{"at the limit when the patience ends", exactly(2), exactly(1), []matchmaking.Goal{skill}, solos(1500, 1600), late, "0 v 1"},
-		{"never beyond the limit", exactly(2), exactly(1), []matchmaking.Goal{skill}, solos(1500, 1601), late, ""},
+		{"at the ideal", exactly(2), exactly(1), []matchmaking.Goal{skill}, solos(1500, 1600), soon, "0 v 1"},
+		{"beyond the ideal before the patience ends", exactly(2), exactly(1), []matchmaking.Goal{skill}, solos(1500, 1601), soon, ""},
+		{"at the limit when the patience ends", exactly(2), exactly(1), []matchmaking.Goal{skill}, solos(1500, 1700), late, "0 v 1"},
+		{"never beyond the limit", exactly(2), exactly(1), []matchmaking.Goal{skill}, solos(1500, 1701), late, ""},
+		{"any two groups of a larger match", exactly(2), exactly(2), []matchmaking.Goal{skill}, solos(1500, 1550, 1450, 1500), soon, "0+3 v 1+2"},
+		{"half of the spread away in a larger match", exactly(2), exactly(2), []matchmaking.Goal{skill}, solos(1500, 1551, 1449, 1500), soon, ""},
 		{"no limit", exactly(2), exactly(1), []matchmaking.Goal{spread("skill", 100, matchmaking.NoLimit)}, solos(0, 9000), late, "0 v 1"},
 		{"every goal at once", exactly(2), exactly(1), []matchmaking.Goal{skill, style}, []group{
 			{1, signals{"skill": 1500, "playstyle": 0.1}},

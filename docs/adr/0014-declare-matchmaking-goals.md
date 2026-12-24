@@ -35,7 +35,7 @@ A ticket carries numbers, called signals, one value for the whole group. A goal 
 
 * Each goal has an ideal and a limit. Until the patience of the queue ends, the oldest ticket of a match accepts only the ideal. After it, anything up to the limit, which can be `NoLimit`.
 * A queue without goals keeps the order of arrival.
-* The match starts from the oldest ticket and takes the nearest groups, by the signal of the first goal and up to half of each spread away from it. Groups of the same size then change places until the teams are as balanced as possible.
+* The match starts from the oldest ticket and takes the nearest groups, by the signal of the first goal and up to half of each spread away from it, or the whole spread when the match has only two players. Groups of the same size then change places until the teams are as balanced as possible.
 * Friends who play together can have a bonus per group size. It counts only to balance the teams, never as the skill of the player.
 
 One simulated day of 5v5, with friends playing better together:
