@@ -54,6 +54,46 @@ func TestStoppingFinishesTheOpenRequests(t *testing.T) {
 	}
 }
 
+func TestOneConnectionHoldsManyWaitingCalls(t *testing.T) {
+	const calls = 1_000
+	received, answer := make(chan struct{}, calls), make(chan struct{})
+	server := httpserver.New(freeAddress(t), time.Minute, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		received <- struct{}{}
+		<-answer
+	}))
+	ctx, stop := context.WithCancel(t.Context())
+	stopped := make(chan error, 1)
+	go func() { stopped <- httpserver.Serve(ctx, slog.New(slog.DiscardHandler), server) }()
+	waitUntilHealthy(t, server.Addr)
+	protocols := new(http.Protocols)
+	protocols.SetUnencryptedHTTP2(true)
+	client := &http.Client{Transport: &http.Transport{
+		Protocols: protocols, HTTP2: &http.HTTP2Config{StrictMaxConcurrentRequests: true},
+	}}
+
+	for range calls {
+		go func() {
+			if response, err := client.Get("http://" + server.Addr + "/wait"); err == nil {
+				_ = response.Body.Close()
+			}
+		}()
+	}
+	timeout := time.After(10 * time.Second)
+	for i := range calls {
+		select {
+		case <-received:
+		case <-timeout:
+			t.Fatalf("the server received %d calls, want %d", i, calls)
+		}
+	}
+
+	close(answer)
+	stop()
+	if err := <-stopped; err != nil {
+		t.Fatalf("Serve: %v", err)
+	}
+}
+
 func TestServeReportsAnAddressInUse(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
