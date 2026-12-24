@@ -252,6 +252,22 @@ func TestMatchIsDroppedWhenATicketLeaves(t *testing.T) {
 	service.assertStatus(t, string(matches[1].Teams[0][0].ID()), matchmaking.StatusMatched)
 }
 
+func TestTicketThatLostAPlayerIsNotMatched(t *testing.T) {
+	behind := newService(t)
+	behind.mustCreate(t, "1", "a", "b")
+	behind.mustCreate(t, "2", "c", "d")
+	ahead := *behind
+	ahead.now = behind.now.Add(time.Minute)
+	ahead.mustCreate(t, "3", "b", "e")
+
+	if saved, err := behind.form(t.Context()); saved != 0 || err != nil {
+		t.Fatalf("form = %d, %v, want no match", saved, err)
+	}
+
+	ahead.assertStatus(t, "1", matchmaking.StatusExpired)
+	ahead.assertStatus(t, "3", matchmaking.StatusWaiting)
+}
+
 func TestInstancesNeverSaveTheSameTicket(t *testing.T) {
 	service := newService(t)
 	for _, id := range []string{"1", "2", "3", "4"} {
