@@ -57,6 +57,7 @@ func TestFormMatches(t *testing.T) {
 		{"the oldest choice that still completes the team", exactly(1), exactly(5), []int{3, 1, 2}, soon, "0+2"},
 		{"an older duo before two younger solos", exactly(1), exactly(3), []int{1, 2, 1, 1}, soon, "0+1"},
 		{"a group without partners does not block the others", exactly(2), exactly(4), []int{3, 2, 2, 4}, soon, "1+2 v 3"},
+		{"older solos before a younger duo", exactly(2), exactly(2), []int{1, 1, 1, 1, 2}, soon, "0+1 v 2+3"},
 		{"larger groups first when the solos would leave them without a team", exactly(3), exactly(3), []int{1, 1, 1, 2, 1, 2, 2}, soon, "0+3 v 5+1 v 6+2"},
 		{"not enough teams before the patience ends", between(2, 4), exactly(1), []int{1, 1, 1}, start.Add(10*time.Second - 1), ""},
 		{"fewer teams when the patience ends", between(2, 4), exactly(1), []int{1, 1, 1}, start.Add(10 * time.Second), "0 v 1 v 2"},
