@@ -32,6 +32,7 @@ var expectedErrors = []struct {
 	{matchmaking.ErrPlayerWaiting, connect.CodeFailedPrecondition},
 	{matchmaking.ErrTicketMatched, connect.CodeFailedPrecondition},
 	{matchmaking.ErrTicketExpired, connect.CodeFailedPrecondition},
+	{matchmaking.ErrTicketCancelled, connect.CodeFailedPrecondition},
 }
 
 type server struct {

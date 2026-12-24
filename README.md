@@ -159,6 +159,7 @@ curl http://localhost:8081/lexy.matchmaking.v1.MatchmakingService/GetTicket \
 * `GetTicket` answers as soon as the ticket leaves the queue, or after `waitSeconds`, up to 30. While the status is `TICKET_STATUS_WAITING`, call it again.
 * `CancelTicket` takes a `ticketId` and leaves the queue. It fails once there is a match.
 * Sending the same ticket again is safe. A player waits in one ticket at a time.
+* Use a new `ticketId` each time a group enters a queue. An id that was cancelled or expired is refused, and one that has a match keeps that match.
 * A match has no game server yet. Agones is the next step.
 
 ### Choose the Goals

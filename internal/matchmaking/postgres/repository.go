@@ -176,6 +176,12 @@ func checkRepeated(ctx context.Context, queries *db.Queries, ticket *matchmaking
 	if !ticket.Repeats(existing) {
 		return matchmaking.ErrTicketConflict
 	}
+	switch existing.Status(ticket.CreatedAt()) {
+	case matchmaking.StatusCancelled:
+		return matchmaking.ErrTicketCancelled
+	case matchmaking.StatusExpired:
+		return matchmaking.ErrTicketExpired
+	}
 	return nil
 }
 

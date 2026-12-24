@@ -19,4 +19,5 @@ var (
 	ErrPlayerWaiting         = errors.New("matchmaking: a player of the group is already waiting in another ticket")
 	ErrTicketMatched         = errors.New("matchmaking: ticket already has a match")
 	ErrTicketExpired         = errors.New("matchmaking: ticket expired")
+	ErrTicketCancelled       = errors.New("matchmaking: ticket was cancelled")
 )
