@@ -270,6 +270,52 @@ func TestMatchIsDroppedWhenATicketLeaves(t *testing.T) {
 	service.assertStatus(t, string(matches[1].Teams[0][0].ID()), matchmaking.StatusMatched)
 }
 
+func TestTicketThatExpiresDuringTheRoundIsNotMatched(t *testing.T) {
+	service := newService(t)
+	service.mustCreate(t, "1", "a", "b")
+	service.mustCreate(t, "2", "c", "d")
+	tickets, err := service.repository.ListWaitingTickets(t.Context(), "ranked", service.now)
+	if err != nil {
+		t.Fatalf("ListWaitingTickets: %v", err)
+	}
+	matches := service.queue.FormMatches(tickets, service.now)
+
+	saved, err := service.repository.SaveMatches(t.Context(), "ranked", matches, service.now.Add(time.Minute))
+
+	if len(matches) != 1 || saved != 0 || err != nil {
+		t.Fatalf("saved %d of %d matches, err = %v, want 0 of 1", saved, len(matches), err)
+	}
+}
+
+func TestCancelWaitsForAMatchBeingSaved(t *testing.T) {
+	service := newService(t)
+	service.mustCreate(t, "1", "a")
+	saving, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
+	}
+	defer func() { _ = saving.Rollback(context.Background()) }()
+	if _, err := saving.Exec(t.Context(), "INSERT INTO matches (id, queue, formed_at) VALUES ('match', 'ranked', now())"); err != nil {
+		t.Fatalf("insert match: %v", err)
+	}
+	if _, err := saving.Exec(t.Context(), "UPDATE tickets SET match_id = 'match', team = 0"); err != nil {
+		t.Fatalf("update ticket: %v", err)
+	}
+	cancelled := make(chan error, 1)
+
+	go func() { cancelled <- service.cancel(t.Context(), "1") }()
+	for count(t, "SELECT count(*) FROM pg_locks WHERE NOT granted") == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if err := saving.Commit(t.Context()); err != nil {
+		t.Fatalf("Commit: %v", err)
+	}
+
+	if err := <-cancelled; !errors.Is(err, matchmaking.ErrTicketMatched) {
+		t.Fatalf("cancel = %v, want %v", err, matchmaking.ErrTicketMatched)
+	}
+}
+
 func TestTicketThatLostAPlayerIsNotMatched(t *testing.T) {
 	behind := newService(t)
 	behind.mustCreate(t, "1", "a", "b")
@@ -334,6 +380,9 @@ func TestOneInstanceLeasesTheQueue(t *testing.T) {
 	}
 	assertLease(second, "ranked", false)
 	assertLease(second, "casual", true)
+	if got := count(t, "SELECT count(*) FROM queue_leases WHERE expires_at > now() + interval '3 seconds'"); got != 0 {
+		t.Fatalf("%d leases last more than 3 seconds, want 0", got)
+	}
 	if _, err := pool.Exec(t.Context(), "UPDATE queue_leases SET expires_at = now()"); err != nil {
 		t.Fatalf("expire leases: %v", err)
 	}
