@@ -35,7 +35,7 @@ Chosen option: "Teams of whole groups, with a range for teams and team size". Co
 
 * A ticket is a group of 1 player up to a full team, and is never split.
 * A full match, with the maximum of teams and players, is formed at once. The oldest tickets are chosen first.
-* After the fill wait of the queue, a ticket accepts a smaller match, down to the minimums.
+* When the patience of the queue ends, a ticket accepts a smaller match, down to the minimums.
 * A ticket without partners does not block the younger ones.
 * A ticket can be cancelled until it has a match, and expires at the end of its lifetime.
 
@@ -64,4 +64,4 @@ A test forms teams from every combination of up to 6 groups, in teams of 1 to 5,
 
 ## More Information
 
-Skill comes next: the studio sends a number with the ticket, and the accepted difference grows with the wait.
+Skill and playstyle come next, as goals: numbers sent by the studio, each with an ideal range used until the patience ends and an optional limit after it.
