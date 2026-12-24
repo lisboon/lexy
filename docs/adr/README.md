@@ -20,6 +20,7 @@ One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is n
 | [0012](0012-matchmaking-queue-in-postgresql.md) | Matchmaking queue in PostgreSQL | Accepted |
 | [0013](0013-form-matches-from-whole-groups.md) | Form matches from whole groups | Accepted |
 | [0014](0014-declare-matchmaking-goals.md) | Declare matchmaking goals | Accepted |
+| [0015](0015-simulate-matchmaking-with-the-production-code.md) | Simulate matchmaking with the production code | Accepted |
 
 ## Template
 
