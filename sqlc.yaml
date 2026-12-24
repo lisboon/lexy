@@ -9,3 +9,16 @@ sql:
         out: internal/inventory/postgres/db
         sql_package: pgx/v5
         omit_unused_structs: true
+  - engine: postgresql
+    schema: internal/matchmaking/postgres/migrations
+    queries: internal/matchmaking/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/matchmaking/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: timestamptz
+            go_type: time.Time
