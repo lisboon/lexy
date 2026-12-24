@@ -160,6 +160,12 @@ func TestFormMatchesWithGoals(t *testing.T) {
 			{1, signals{"skill": 1500, "healers": 0}},
 			{1, signals{"skill": 1500, "healers": 0}},
 		}, soon, "2+1 v 0+3"},
+		{"goals with very different scales", exactly(2), exactly(2), []matchmaking.Goal{balance("healers", 0.1, 0.1), balance("skill", 100, 100)}, []group{
+			{1, signals{"skill": 1600, "healers": 1}},
+			{1, signals{"skill": 1500, "healers": 1}},
+			{1, signals{"skill": 1510, "healers": 0}},
+			{1, signals{"skill": 1510, "healers": 0}},
+		}, soon, "2+1 v 0+3"},
 		{"unbalanced teams keep waiting", exactly(2), exactly(1), []matchmaking.Goal{fair}, solos(1500, 1511), soon, ""},
 		{"exactly at the ideal in spite of rounding", exactly(2), exactly(1), []matchmaking.Goal{balance("healers", 0.2, 0.2)}, []group{{1, signals{"healers": 0.8}}, {1, signals{"healers": 0.6}}}, soon, "0 v 1"},
 		{"less balanced teams when the patience ends", exactly(2), exactly(1), []matchmaking.Goal{fair}, solos(1500, 1550), late, "0 v 1"},
