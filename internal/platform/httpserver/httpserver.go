@@ -13,6 +13,7 @@ const (
 	readTimeout       = 10 * time.Second
 	idleTimeout       = 2 * time.Minute
 	shutdownTimeout   = 20 * time.Second
+	maxStreams        = 10_000
 )
 
 func New(address string, writeTimeout time.Duration, handler http.Handler) *http.Server {
@@ -26,6 +27,7 @@ func New(address string, writeTimeout time.Duration, handler http.Handler) *http
 		Addr:              address,
 		Handler:           mux,
 		Protocols:         protocols,
+		HTTP2:             &http.HTTP2Config{MaxConcurrentStreams: maxStreams},
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
