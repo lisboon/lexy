@@ -53,15 +53,15 @@ func (g Goal) accepted(overdue bool) float64 {
 	return g.Ideal
 }
 
-func (g Goal) compare(teams []Team) (strongest, weakest Team, difference float64) {
+func (g Goal) compare(teams []Team) (strongest, weakest int, difference float64) {
 	highest, lowest := math.Inf(-1), math.Inf(1)
-	for _, team := range teams {
+	for i, team := range teams {
 		strength := g.strength(team)
 		if strength > highest {
-			strongest, highest = team, strength
+			strongest, highest = i, strength
 		}
 		if strength < lowest {
-			weakest, lowest = team, strength
+			weakest, lowest = i, strength
 		}
 	}
 	return strongest, weakest, highest - lowest
@@ -80,4 +80,19 @@ func (g Goal) strength(team Team) float64 {
 
 func isValue(value float64) bool {
 	return math.Abs(value) <= maxValue
+}
+
+type extremes struct {
+	highest float64
+	lowest  float64
+}
+
+var noExtremes = extremes{math.Inf(-1), math.Inf(1)}
+
+func (e extremes) with(value float64) extremes {
+	return extremes{max(e.highest, value), min(e.lowest, value)}
+}
+
+func (e extremes) difference() float64 {
+	return e.highest - e.lowest
 }

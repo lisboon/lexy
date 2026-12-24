@@ -17,11 +17,16 @@ func (l *lineup) meets(overdue bool) bool {
 }
 
 func (l *lineup) improve() bool {
-	strongest, weakest, best := l.worst()
+	strong, weak, best := l.worst()
+	if strong == weak {
+		return false
+	}
+	strongest, weakest := l.teams[strong], l.teams[weak]
+	others := l.extremesWithout(strong, weak)
 	var from, to **Ticket
 	try := func(a, b **Ticket) {
 		*a, *b = *b, *a
-		if _, _, imbalance := l.worst(); imbalance < best {
+		if imbalance := l.imbalance(others, strongest, weakest); imbalance < best {
 			best, from, to = imbalance, a, b
 		}
 		*a, *b = *b, *a
@@ -36,6 +41,28 @@ func (l *lineup) improve() bool {
 	return true
 }
 
+func (l *lineup) extremesWithout(strong, weak int) []extremes {
+	others := make([]extremes, len(l.goals))
+	for i, goal := range l.goals {
+		others[i] = noExtremes
+		for j, team := range l.teams {
+			if j != strong && j != weak {
+				others[i] = others[i].with(goal.strength(team))
+			}
+		}
+	}
+	return others
+}
+
+func (l *lineup) imbalance(others []extremes, strongest, weakest Team) float64 {
+	var imbalance float64
+	for i, goal := range l.goals {
+		all := others[i].with(goal.strength(strongest)).with(goal.strength(weakest))
+		imbalance = max(imbalance, all.difference()/goal.Ideal)
+	}
+	return imbalance
+}
+
 func eachSwap(a, b []*Ticket, fixed *Ticket, try func(a, b **Ticket)) {
 	for i := range a {
 		for j := range b {
@@ -46,7 +73,7 @@ func eachSwap(a, b []*Ticket, fixed *Ticket, try func(a, b **Ticket)) {
 	}
 }
 
-func (l *lineup) worst() (strongest, weakest Team, imbalance float64) {
+func (l *lineup) worst() (strongest, weakest int, imbalance float64) {
 	imbalance = -1
 	for _, goal := range l.goals {
 		strong, weak, difference := goal.compare(l.teams)
