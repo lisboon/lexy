@@ -11,21 +11,12 @@ import (
 	"time"
 
 	"github.com/lisboon/lexy/internal/platform/httpserver"
+	"github.com/lisboon/lexy/internal/platform/httpservertest"
 )
-
-func freeAddress(t *testing.T) string {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("Listen: %v", err)
-	}
-	defer func() { _ = listener.Close() }()
-	return listener.Addr().String()
-}
 
 func TestStoppingFinishesTheOpenRequests(t *testing.T) {
 	received, stopping := make(chan struct{}), make(chan struct{})
-	server := httpserver.New(freeAddress(t), time.Minute, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httpserver.New(httpservertest.FreeAddress(t), time.Minute, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		close(received)
 		<-stopping
 		_, _ = io.WriteString(w, "done")
@@ -34,7 +25,7 @@ func TestStoppingFinishesTheOpenRequests(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	stopped := make(chan error, 1)
 	go func() { stopped <- httpserver.Serve(ctx, slog.New(slog.DiscardHandler), server) }()
-	waitUntilHealthy(t, server.Addr)
+	httpservertest.WaitUntilHealthy(t, server.Addr)
 	go func() {
 		<-received
 		stop()
@@ -58,14 +49,14 @@ func TestStoppingFinishesTheOpenRequests(t *testing.T) {
 func TestOneConnectionHoldsManyWaitingCalls(t *testing.T) {
 	const calls = 1_000
 	received, answer := make(chan struct{}, calls), make(chan struct{})
-	server := httpserver.New(freeAddress(t), time.Minute, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	server := httpserver.New(httpservertest.FreeAddress(t), time.Minute, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		received <- struct{}{}
 		<-answer
 	}))
 	ctx, stop := context.WithCancel(t.Context())
 	stopped := make(chan error, 1)
 	go func() { stopped <- httpserver.Serve(ctx, slog.New(slog.DiscardHandler), server) }()
-	waitUntilHealthy(t, server.Addr)
+	httpservertest.WaitUntilHealthy(t, server.Addr)
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
 	client := &http.Client{Transport: &http.Transport{
@@ -107,17 +98,4 @@ func TestServeReportsAnAddressInUse(t *testing.T) {
 	if err := httpserver.Serve(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), server); err == nil || logs.Len() > 0 {
 		t.Fatalf("err = %v, logs = %q, want an error and no log", err, logs.String())
 	}
-}
-
-func waitUntilHealthy(t *testing.T, address string) {
-	t.Helper()
-	for range 100 {
-		response, err := http.Get("http://" + address + "/healthz")
-		if err == nil {
-			_ = response.Body.Close()
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("the server did not start")
 }
