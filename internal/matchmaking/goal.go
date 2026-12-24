@@ -3,8 +3,9 @@ package matchmaking
 import "math"
 
 const (
-	NoLimit  = math.MaxFloat64
-	maxValue = 1e9
+	NoLimit        = math.MaxFloat64
+	maxValue       = 1e9
+	roundingMargin = 1 + 1e-9
 )
 
 type Signal string
@@ -48,9 +49,9 @@ func (g Goal) repeats(other Goal) bool {
 
 func (g Goal) accepted(overdue bool) float64 {
 	if overdue {
-		return g.Limit
+		return g.Limit * roundingMargin
 	}
-	return g.Ideal
+	return g.Ideal * roundingMargin
 }
 
 func (g Goal) compare(teams []Team) (strongest, weakest int, difference float64) {
