@@ -1,0 +1,7 @@
+groupsPerMinute: {quietest: 1, busiest: 90}
+groupSizes: {1: 65, 2: 20, 3: 10, 5: 5}
+signals:
+  skill:
+    normal: {average: 1500, deviation: 350}
+  playstyle:
+    uniform: {min: 0, max: 1}
