@@ -87,6 +87,10 @@ func (r Rules) validate() error {
 	return nil
 }
 
+func (q Queue) Name() QueueName {
+	return q.name
+}
+
 func (q Queue) NewTicket(id TicketID, players []PlayerID, signals map[Signal]float64, now time.Time) (*Ticket, error) {
 	if !isToken(string(id)) {
 		return nil, ErrInvalidTicketID

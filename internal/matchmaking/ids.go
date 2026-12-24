@@ -6,7 +6,15 @@ type (
 	QueueName string
 	TicketID  string
 	PlayerID  string
+	MatchID   string
 )
+
+func NewTicketID(value string) (TicketID, error) {
+	if !isToken(value) {
+		return "", ErrInvalidTicketID
+	}
+	return TicketID(value), nil
+}
 
 func isToken(value string) bool {
 	if value == "" || len(value) > maxTokenLength {
