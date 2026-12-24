@@ -139,6 +139,23 @@ func TestRepeatedTicketIsCreatedOnce(t *testing.T) {
 	}
 }
 
+func TestTicketThatLeftTheQueueIsNotCreatedAgain(t *testing.T) {
+	service := newService(t)
+	service.mustCreate(t, "cancelled", "a")
+	service.mustCreate(t, "expired", "b")
+	if err := service.cancel(t.Context(), "cancelled"); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+
+	if err := service.create(t.Context(), "cancelled", "a"); !errors.Is(err, matchmaking.ErrTicketCancelled) {
+		t.Errorf("cancelled = %v, want %v", err, matchmaking.ErrTicketCancelled)
+	}
+	service.now = service.now.Add(time.Minute)
+	if err := service.create(t.Context(), "expired", "b"); !errors.Is(err, matchmaking.ErrTicketExpired) {
+		t.Errorf("expired = %v, want %v", err, matchmaking.ErrTicketExpired)
+	}
+}
+
 func TestPlayerWaitsInOneTicket(t *testing.T) {
 	service := newService(t)
 	service.mustCreate(t, "1", "a", "b")

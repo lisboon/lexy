@@ -123,12 +123,13 @@ func TestGetTicketReportsEveryStatus(t *testing.T) {
 func TestErrorsHaveACode(t *testing.T) {
 	failure := errors.New("password of the database")
 	tests := map[error]connect.Code{
-		matchmaking.ErrTicketNotFound: connect.CodeNotFound,
-		matchmaking.ErrTicketConflict: connect.CodeAlreadyExists,
-		matchmaking.ErrPlayerWaiting:  connect.CodeFailedPrecondition,
-		matchmaking.ErrTicketMatched:  connect.CodeFailedPrecondition,
-		matchmaking.ErrTicketExpired:  connect.CodeFailedPrecondition,
-		failure:                       connect.CodeUnavailable,
+		matchmaking.ErrTicketNotFound:  connect.CodeNotFound,
+		matchmaking.ErrTicketConflict:  connect.CodeAlreadyExists,
+		matchmaking.ErrPlayerWaiting:   connect.CodeFailedPrecondition,
+		matchmaking.ErrTicketMatched:   connect.CodeFailedPrecondition,
+		matchmaking.ErrTicketExpired:   connect.CodeFailedPrecondition,
+		matchmaking.ErrTicketCancelled: connect.CodeFailedPrecondition,
+		failure:                        connect.CodeUnavailable,
 	}
 	for cause, want := range tests {
 		t.Run(cause.Error(), func(t *testing.T) {
