@@ -59,22 +59,18 @@ func (q Queue) formAll(waiting []*Ticket, lines []*line, now time.Time, minTeams
 
 func (q Queue) form(tickets []*Ticket, overdue bool, minTeams int, teamSize Range) []Team {
 	for fill := teamSize.Max; fill >= teamSize.Min; fill-- {
-		lineup := q.arrange(tickets, teamSize, fill)
-		for len(lineup.teams) >= minTeams {
-			for lineup.improve() {
+		for _, largestFirst := range []bool{false, true} {
+			if teams := q.arrange(tickets, teamSize, fill, largestFirst).settle(overdue, minTeams); teams != nil {
+				return teams
 			}
-			if lineup.meets(overdue) {
-				return lineup.teams
-			}
-			lineup.dropOutlier()
 		}
 	}
 	return nil
 }
 
-func (q Queue) arrange(tickets []*Ticket, teamSize Range, fill int) *lineup {
+func (q Queue) arrange(tickets []*Ticket, teamSize Range, fill int, largestFirst bool) *lineup {
 	first := tickets[0]
-	pool := newPool(tickets, teamSize.Max)
+	pool := newPool(tickets, teamSize.Max, largestFirst)
 	var teams []Team
 	for len(teams) < q.teams.Max {
 		team := pool.takeTeam(teamSize, fill, func(starter *Ticket) bool {

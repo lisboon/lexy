@@ -173,22 +173,22 @@ go run ./cmd/simulator examples/matchmaking/ranked.yaml examples/matchmaking/pla
 Queue ranked, one simulated day
 
 GOAL            MATCHES AT THE IDEAL
-skill spread    84.3%
-skill balance   96.5%
+skill spread    83.9%
+skill balance   95.8%
 
 GROUP OF   PLAYERS   AVERAGE WAIT   95% WAIT UP TO   NEVER MATCHED
-1          24300     19s            1m15s            0.0%
-2          15066     16s            1m12s            0.0%
-3          10992     18s            1m23s            0.1%
-5          9600      26s            1m34s            2.1%
-Any        59958     19s            1m23s            0.4%
+1          24300     19s            1m16s            0.0%
+2          15068     16s            1m14s            0.0%
+3          10998     17s            1m17s            0.0%
+5          9600      25s            1m32s            2.1%
+Any        59966     19s            1m23s            0.4%
 
 WHAT IF                 MATCHES WITH EVERY IDEAL   AVERAGE WAIT   95% WAIT UP TO   NEVER MATCHED
-As configured           83.5%                      19s            1m23s            0.4%
-Patience of 45s         70.7%                      17s            48s              0.4%
-Patience of 3m0s        90.6%                      22s            1m39s            0.3%
-Without skill spread    12.5%                      13s            49s              0.6%
-Without skill balance   47.6%                      15s            1m5s             0.0%
+As configured           83.0%                      19s            1m23s            0.4%
+Patience of 45s         70.6%                      17s            47s              0.4%
+Patience of 3m0s        90.7%                      21s            1m39s            0.3%
+Without skill spread    12.2%                      13s            49s              0.6%
+Without skill balance   47.0%                      15s            1m4s             0.0%
 ```
 
 | Field of a goal | Value                                                                                       |
