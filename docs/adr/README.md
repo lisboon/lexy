@@ -17,6 +17,8 @@ One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is n
 | [0009](0009-service-tokens-for-game-servers.md) | Service tokens for game servers | Accepted |
 | [0010](0010-apply-signed-item-changes-in-transactions.md) | Apply signed item changes in transactions | Accepted |
 | [0011](0011-read-lists-in-pages.md) | Read lists in pages | Accepted |
+| [0012](0012-matchmaking-queue-in-postgresql.md) | Matchmaking queue in PostgreSQL | Accepted |
+| [0013](0013-form-matches-from-whole-groups.md) | Form matches from whole groups | Accepted |
 
 ## Template
 
