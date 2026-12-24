@@ -29,7 +29,7 @@ func (q Queue) FormMatches(tickets []*Ticket, now time.Time) []Match {
 		return matches
 	}
 	overdue := slices.DeleteFunc(waiting, func(ticket *Ticket) bool {
-		return ticket.status != StatusWaiting || !q.isOverdue(ticket, now)
+		return !q.isOverdue(ticket, now)
 	})
 	return append(matches, q.formAll(overdue, lines, now, q.teams.Min, q.teamSize)...)
 }
