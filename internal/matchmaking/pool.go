@@ -24,21 +24,23 @@ func newPool(tickets []*Ticket, maxSize int) *pool {
 	return p
 }
 
-func (p *pool) position() []int {
-	return slices.Clone(p.taken)
+func (p *pool) rest() []*Ticket {
+	var tickets []*Ticket
+	for size, positions := range p.bySize {
+		for _, position := range positions[p.taken[size]:] {
+			tickets = append(tickets, p.tickets[position])
+		}
+	}
+	return tickets
 }
 
-func (p *pool) reset(position []int) {
-	copy(p.taken, position)
-}
-
-func (p *pool) takeTeam(size Range, canStart func(*Ticket) bool) Team {
+func (p *pool) takeTeam(size Range, fill int, canStart func(*Ticket) bool) Team {
 	for _, first := range p.sizesByAge(size.Max) {
 		if !canStart(p.oldest(first)) {
 			continue
 		}
 		ticket := p.take(first)
-		rest := bits.Len64(p.reachableSums(size.Max-first)) - 1
+		rest := bits.Len64(p.reachableSums(max(fill-first, 0))) - 1
 		if first+rest >= size.Min {
 			return append(Team{ticket}, p.takeExactly(rest)...)
 		}
