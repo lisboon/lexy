@@ -86,21 +86,22 @@ func (q Queue) NewTicket(id TicketID, players []PlayerID, signals map[Signal]flo
 		}
 		seen[player] = struct{}{}
 	}
+	used := make(map[Signal]float64)
 	for _, goal := range slices.Concat(q.spreads, q.balances) {
-		if _, sent := signals[goal.Signal]; !sent {
+		value, sent := signals[goal.Signal]
+		if !sent {
 			return nil, ErrMissingSignal
 		}
-	}
-	for _, value := range signals {
 		if !isValue(value) {
 			return nil, ErrInvalidSignal
 		}
+		used[goal.Signal] = value
 	}
 	return &Ticket{
 		id:        id,
 		queue:     q.name,
 		players:   slices.Clone(players),
-		signals:   maps.Clone(signals),
+		signals:   used,
 		createdAt: now,
 		expiresAt: now.Add(q.ticketLifetime),
 	}, nil

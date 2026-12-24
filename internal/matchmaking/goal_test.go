@@ -280,6 +280,15 @@ func TestFormMatchesSkipsTicketsWithoutASignal(t *testing.T) {
 	}
 }
 
+func TestSignalsWithoutAGoalChangeNothing(t *testing.T) {
+	queue := queueWithGoals(t, exactly(2), exactly(1))
+	groups := []group{{1, signals{"": 0}}, {1, signals{"": 500}}, {1, signals{"": 0}}}
+
+	if got := describe(queue.FormMatches(ticketsFor(t, queue, groups), start.Add(time.Second))); got != "0 v 1" {
+		t.Fatalf("matches = %q, want \"0 v 1\"", got)
+	}
+}
+
 func TestQueueAndTicketKeepTheirOwnValues(t *testing.T) {
 	bonus := map[int]float64{2: 100}
 	queue := queueWithGoals(t, exactly(2), exactly(2), withBonus(balance("skill", 10, 10), bonus))
