@@ -133,9 +133,9 @@ func (r *Repository) SaveMatches(ctx context.Context, queue matchmaking.QueueNam
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
 
-		waiting, err := queries.LockWaitingTickets(ctx, db.LockWaitingTicketsParams{Ids: ticketIDsOf(matches), Now: now})
+		waiting, err := queries.LockWaitingPlayers(ctx, db.LockWaitingPlayersParams{Ids: ticketIDsOf(matches), Now: now})
 		if err != nil {
-			return fmt.Errorf("lock waiting tickets: %w", err)
+			return fmt.Errorf("lock waiting players: %w", err)
 		}
 		complete := completeMatches(matches, waiting)
 		if len(complete) == 0 {
@@ -206,13 +206,13 @@ func ticketIDsOf(matches []matchmaking.Match) []string {
 }
 
 func completeMatches(matches []matchmaking.Match, waiting []string) []matchmaking.Match {
-	isWaiting := make(map[string]bool, len(waiting))
+	players := make(map[string]int, len(waiting))
 	for _, id := range waiting {
-		isWaiting[id] = true
+		players[id]++
 	}
 	return slices.DeleteFunc(slices.Clone(matches), func(match matchmaking.Match) bool {
 		return slices.ContainsFunc(slices.Concat(match.Teams...), func(ticket *matchmaking.Ticket) bool {
-			return !isWaiting[string(ticket.ID())]
+			return players[string(ticket.ID())] != len(ticket.Players())
 		})
 	})
 }

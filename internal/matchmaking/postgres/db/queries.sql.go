@@ -298,24 +298,25 @@ func (q *Queries) LockTicket(ctx context.Context, id string) (Ticket, error) {
 	return i, err
 }
 
-const lockWaitingTickets = `-- name: LockWaitingTickets :many
-SELECT id
+const lockWaitingPlayers = `-- name: LockWaitingPlayers :many
+SELECT tickets.id
 FROM tickets
-WHERE id = ANY ($1::text[])
-  AND expires_at > $2
-  AND match_id IS NULL
-  AND NOT cancelled
-ORDER BY id
+JOIN waiting_players ON waiting_players.ticket_id = tickets.id
+WHERE tickets.id = ANY ($1::text[])
+  AND tickets.expires_at > $2
+  AND tickets.match_id IS NULL
+  AND NOT tickets.cancelled
+ORDER BY waiting_players.player_id
 FOR UPDATE SKIP LOCKED
 `
 
-type LockWaitingTicketsParams struct {
+type LockWaitingPlayersParams struct {
 	Ids []string
 	Now time.Time
 }
 
-func (q *Queries) LockWaitingTickets(ctx context.Context, arg LockWaitingTicketsParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, lockWaitingTickets, arg.Ids, arg.Now)
+func (q *Queries) LockWaitingPlayers(ctx context.Context, arg LockWaitingPlayersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockWaitingPlayers, arg.Ids, arg.Now)
 	if err != nil {
 		return nil, err
 	}
