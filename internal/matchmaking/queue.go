@@ -18,6 +18,15 @@ type Range struct {
 	Max int
 }
 
+type Rules struct {
+	Name           QueueName
+	Teams          Range
+	TeamSize       Range
+	Patience       time.Duration
+	TicketLifetime time.Duration
+	Goals          []Goal
+}
+
 type Queue struct {
 	name           QueueName
 	teams          Range
@@ -29,33 +38,18 @@ type Queue struct {
 	balances       []Goal
 }
 
-func NewQueue(name QueueName, teams, teamSize Range, patience, ticketLifetime time.Duration, goals ...Goal) (Queue, error) {
-	if !isToken(string(name)) {
-		return Queue{}, ErrInvalidQueueName
-	}
-	if !teams.isWithin(maxTeams) {
-		return Queue{}, ErrInvalidTeams
-	}
-	if !teamSize.isWithin(maxTeamSize) {
-		return Queue{}, ErrInvalidTeamSize
-	}
-	if ticketLifetime < minTicketLifetime || ticketLifetime > maxTicketLifetime {
-		return Queue{}, ErrInvalidTicketLifetime
-	}
-	if patience < 0 || patience >= ticketLifetime {
-		return Queue{}, ErrInvalidPatience
+func NewQueue(rules Rules) (Queue, error) {
+	if err := rules.validate(); err != nil {
+		return Queue{}, err
 	}
 	queue := Queue{
-		name:           name,
-		teams:          teams,
-		teamSize:       teamSize,
-		patience:       patience,
-		ticketLifetime: ticketLifetime,
+		name:           rules.Name,
+		teams:          rules.Teams,
+		teamSize:       rules.TeamSize,
+		patience:       rules.Patience,
+		ticketLifetime: rules.TicketLifetime,
 	}
-	for i, goal := range goals {
-		if !goal.isValid(teamSize.Max) || slices.ContainsFunc(goals[:i], goal.repeats) {
-			return Queue{}, ErrInvalidGoal
-		}
+	for i, goal := range rules.Goals {
 		if i == 0 {
 			queue.signal = goal.Signal
 		}
@@ -67,6 +61,30 @@ func NewQueue(name QueueName, teams, teamSize Range, patience, ticketLifetime ti
 		}
 	}
 	return queue, nil
+}
+
+func (r Rules) validate() error {
+	if !isToken(string(r.Name)) {
+		return ErrInvalidQueueName
+	}
+	if !r.Teams.isWithin(maxTeams) {
+		return ErrInvalidTeams
+	}
+	if !r.TeamSize.isWithin(maxTeamSize) {
+		return ErrInvalidTeamSize
+	}
+	if r.TicketLifetime < minTicketLifetime || r.TicketLifetime > maxTicketLifetime {
+		return ErrInvalidTicketLifetime
+	}
+	if r.Patience < 0 || r.Patience >= r.TicketLifetime {
+		return ErrInvalidPatience
+	}
+	for i, goal := range r.Goals {
+		if !goal.isValid(r.TeamSize.Max) || slices.ContainsFunc(r.Goals[:i], goal.repeats) {
+			return ErrInvalidGoal
+		}
+	}
+	return nil
 }
 
 func (q Queue) NewTicket(id TicketID, players []PlayerID, signals map[Signal]float64, now time.Time) (*Ticket, error) {

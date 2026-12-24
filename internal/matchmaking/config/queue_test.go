@@ -28,8 +28,8 @@ goals:
     groupBonus: {2: 25}
 `
 
-func TestParseQueue(t *testing.T) {
-	want := config.Queue{
+func TestParseRules(t *testing.T) {
+	want := matchmaking.Rules{
 		Name:           "ranked",
 		Teams:          matchmaking.Range{Min: 2, Max: 4},
 		TeamSize:       matchmaking.Range{Min: 5, Max: 5},
@@ -41,17 +41,17 @@ func TestParseQueue(t *testing.T) {
 		},
 	}
 
-	got, err := config.ParseQueue([]byte(ranked))
+	got, err := config.ParseRules([]byte(ranked))
 	if err != nil {
-		t.Fatalf("ParseQueue: %v", err)
+		t.Fatalf("ParseRules: %v", err)
 	}
 
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("queue = %+v, want %+v", got, want)
+		t.Fatalf("rules = %+v, want %+v", got, want)
 	}
 }
 
-func TestParseQueueRejectsMistakes(t *testing.T) {
+func TestParseRulesRejectsMistakes(t *testing.T) {
 	tests := []struct {
 		name string
 		old  string
@@ -67,7 +67,7 @@ func TestParseQueueRejectsMistakes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := config.ParseQueue([]byte(strings.Replace(ranked, tt.old, tt.new, 1)))
+			_, err := config.ParseRules([]byte(strings.Replace(ranked, tt.old, tt.new, 1)))
 
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want it to mention %q", err, tt.want)
@@ -76,8 +76,8 @@ func TestParseQueueRejectsMistakes(t *testing.T) {
 	}
 }
 
-func TestParseQueueAppliesTheRulesOfTheQueue(t *testing.T) {
-	_, err := config.ParseQueue([]byte(strings.Replace(ranked, "min: 2", "mim: 2", 1)))
+func TestParseRulesAppliesTheRulesOfTheQueue(t *testing.T) {
+	_, err := config.ParseRules([]byte(strings.Replace(ranked, "min: 2", "mim: 2", 1)))
 
 	if !errors.Is(err, matchmaking.ErrInvalidTeams) {
 		t.Fatalf("err = %v, want %v", err, matchmaking.ErrInvalidTeams)

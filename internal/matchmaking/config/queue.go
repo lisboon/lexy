@@ -12,15 +12,6 @@ import (
 
 var errUnknownMeasure = errors.New("must have spread or balance as its measure")
 
-type Queue struct {
-	Name           matchmaking.QueueName
-	Teams          matchmaking.Range
-	TeamSize       matchmaking.Range
-	Patience       time.Duration
-	TicketLifetime time.Duration
-	Goals          []matchmaking.Goal
-}
-
 type queueFile struct {
 	Queue          string        `yaml:"queue"`
 	Teams          rangeField    `yaml:"teams"`
@@ -45,12 +36,12 @@ var measures = map[string]matchmaking.Measure{
 	"balance": matchmaking.MeasureBalance,
 }
 
-func ParseQueue(data []byte) (Queue, error) {
+func ParseRules(data []byte) (matchmaking.Rules, error) {
 	var file queueFile
 	if err := yaml.Load(data, &file, yaml.WithKnownFields()); err != nil {
-		return Queue{}, fmt.Errorf("parse the queue: %w", err)
+		return matchmaking.Rules{}, fmt.Errorf("parse the queue: %w", err)
 	}
-	queue := Queue{
+	rules := matchmaking.Rules{
 		Name:           matchmaking.QueueName(file.Queue),
 		Teams:          matchmaking.Range(file.Teams),
 		TeamSize:       matchmaking.Range(file.TeamSize),
@@ -60,18 +51,14 @@ func ParseQueue(data []byte) (Queue, error) {
 	for i, field := range file.Goals {
 		goal, err := field.goal()
 		if err != nil {
-			return Queue{}, fmt.Errorf("parse the queue: goal %d %w", i+1, err)
+			return matchmaking.Rules{}, fmt.Errorf("parse the queue: goal %d %w", i+1, err)
 		}
-		queue.Goals = append(queue.Goals, goal)
+		rules.Goals = append(rules.Goals, goal)
 	}
-	if _, err := queue.Build(); err != nil {
-		return Queue{}, err
+	if _, err := matchmaking.NewQueue(rules); err != nil {
+		return matchmaking.Rules{}, err
 	}
-	return queue, nil
-}
-
-func (q Queue) Build() (matchmaking.Queue, error) {
-	return matchmaking.NewQueue(q.Name, q.Teams, q.TeamSize, q.Patience, q.TicketLifetime, q.Goals...)
+	return rules, nil
 }
 
 func (f goalField) goal() (matchmaking.Goal, error) {

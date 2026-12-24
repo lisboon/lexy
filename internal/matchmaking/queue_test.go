@@ -18,7 +18,9 @@ func exactly(n int) matchmaking.Range {
 
 func mustQueue(t *testing.T, teams, teamSize matchmaking.Range) matchmaking.Queue {
 	t.Helper()
-	queue, err := matchmaking.NewQueue("ranked", teams, teamSize, 10*time.Second, time.Minute)
+	queue, err := matchmaking.NewQueue(matchmaking.Rules{
+		Name: "ranked", Teams: teams, TeamSize: teamSize, Patience: 10 * time.Second, TicketLifetime: time.Minute,
+	})
 	if err != nil {
 		t.Fatalf("NewQueue: %v", err)
 	}
@@ -44,35 +46,28 @@ func ticketWithSignals(t *testing.T, queue matchmaking.Queue, id string, players
 }
 
 func TestNewQueueRejectsInvalidInput(t *testing.T) {
-	type input struct {
-		name     matchmaking.QueueName
-		teams    matchmaking.Range
-		teamSize matchmaking.Range
-		patience time.Duration
-		lifetime time.Duration
-	}
 	tests := []struct {
 		name   string
-		modify func(*input)
+		modify func(*matchmaking.Rules)
 		want   error
 	}{
-		{"empty name", func(in *input) { in.name = "" }, matchmaking.ErrInvalidQueueName},
-		{"no teams", func(in *input) { in.teams.Min = 0 }, matchmaking.ErrInvalidTeams},
-		{"minimum teams above maximum", func(in *input) { in.teams.Min = 3 }, matchmaking.ErrInvalidTeams},
-		{"too many teams", func(in *input) { in.teams.Max = 101 }, matchmaking.ErrInvalidTeams},
-		{"no players in a team", func(in *input) { in.teamSize.Min = 0 }, matchmaking.ErrInvalidTeamSize},
-		{"too many players in a team", func(in *input) { in.teamSize.Max = 51 }, matchmaking.ErrInvalidTeamSize},
-		{"short lifetime", func(in *input) { in.lifetime = time.Millisecond }, matchmaking.ErrInvalidTicketLifetime},
-		{"long lifetime", func(in *input) { in.lifetime = 2 * time.Hour }, matchmaking.ErrInvalidTicketLifetime},
-		{"negative patience", func(in *input) { in.patience = -1 }, matchmaking.ErrInvalidPatience},
-		{"patience as long as the lifetime", func(in *input) { in.patience = in.lifetime }, matchmaking.ErrInvalidPatience},
+		{"empty name", func(rules *matchmaking.Rules) { rules.Name = "" }, matchmaking.ErrInvalidQueueName},
+		{"no teams", func(rules *matchmaking.Rules) { rules.Teams.Min = 0 }, matchmaking.ErrInvalidTeams},
+		{"minimum teams above maximum", func(rules *matchmaking.Rules) { rules.Teams.Min = 3 }, matchmaking.ErrInvalidTeams},
+		{"too many teams", func(rules *matchmaking.Rules) { rules.Teams.Max = 101 }, matchmaking.ErrInvalidTeams},
+		{"no players in a team", func(rules *matchmaking.Rules) { rules.TeamSize.Min = 0 }, matchmaking.ErrInvalidTeamSize},
+		{"too many players in a team", func(rules *matchmaking.Rules) { rules.TeamSize.Max = 51 }, matchmaking.ErrInvalidTeamSize},
+		{"short lifetime", func(rules *matchmaking.Rules) { rules.TicketLifetime = time.Millisecond }, matchmaking.ErrInvalidTicketLifetime},
+		{"long lifetime", func(rules *matchmaking.Rules) { rules.TicketLifetime = 2 * time.Hour }, matchmaking.ErrInvalidTicketLifetime},
+		{"negative patience", func(rules *matchmaking.Rules) { rules.Patience = -1 }, matchmaking.ErrInvalidPatience},
+		{"patience as long as the lifetime", func(rules *matchmaking.Rules) { rules.Patience = rules.TicketLifetime }, matchmaking.ErrInvalidPatience},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			in := input{name: "ranked", teams: exactly(2), teamSize: exactly(5), lifetime: time.Minute}
-			tt.modify(&in)
+			rules := matchmaking.Rules{Name: "ranked", Teams: exactly(2), TeamSize: exactly(5), TicketLifetime: time.Minute}
+			tt.modify(&rules)
 
-			_, err := matchmaking.NewQueue(in.name, in.teams, in.teamSize, in.patience, in.lifetime)
+			_, err := matchmaking.NewQueue(rules)
 
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
