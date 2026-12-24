@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -84,7 +85,7 @@ func (s *service) form(ctx context.Context) (int, error) {
 
 func (s *service) assertStatus(t *testing.T, id string, want matchmaking.Status) application.Match {
 	t.Helper()
-	progress, err := application.NewGetTicketHandler(s.repository, s.clock).Handle(t.Context(), id)
+	progress, err := application.NewGetTicketHandler(s.repository, nil, s.clock).Handle(t.Context(), id, 0)
 	if err != nil || progress.Status != want {
 		t.Fatalf("ticket %s = %+v, err = %v, want status %v", id, progress, err, want)
 	}
@@ -190,6 +191,29 @@ func TestCancelledTicketLeavesTheQueue(t *testing.T) {
 	}
 	if err := service.cancel(t.Context(), "2"); !errors.Is(err, matchmaking.ErrTicketMatched) {
 		t.Fatalf("err = %v, want %v", err, matchmaking.ErrTicketMatched)
+	}
+}
+
+func TestSettledTicketsAreListed(t *testing.T) {
+	service := newService(t)
+	service.mustCreate(t, "expired", "a", "b")
+	service.now = service.now.Add(time.Minute)
+	service.mustCreate(t, "matched-1", "c", "d")
+	service.mustCreate(t, "matched-2", "e", "f")
+	if saved, err := service.form(t.Context()); saved != 1 || err != nil {
+		t.Fatalf("form = %d, %v, want 1 match", saved, err)
+	}
+	service.mustCreate(t, "waiting", "g")
+	service.mustCreate(t, "cancelled", "h")
+	if err := service.cancel(t.Context(), "cancelled"); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+
+	got, err := service.repository.ListSettledTickets(t.Context(), []matchmaking.TicketID{"expired", "matched-1", "waiting", "cancelled", "unknown"}, service.now)
+
+	slices.Sort(got)
+	if want := []matchmaking.TicketID{"cancelled", "expired", "matched-1"}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("settled = %v, err = %v, want %v", got, err, want)
 	}
 }
 
