@@ -30,6 +30,7 @@ type fakeTickets struct {
 	created  *matchmaking.Ticket
 	saved    []matchmaking.Match
 	settled  []matchmaking.TicketID
+	checkErr error
 	asked    []matchmaking.TicketID
 	ctxErr   error
 }
@@ -57,7 +58,7 @@ func (f *fakeTickets) FindMatch(context.Context, matchmaking.TicketID) (applicat
 
 func (f *fakeTickets) ListSettledTickets(_ context.Context, ids []matchmaking.TicketID, _ time.Time) ([]matchmaking.TicketID, error) {
 	f.asked = ids
-	return f.settled, f.err
+	return f.settled, f.checkErr
 }
 
 func (f *fakeTickets) LeaseQueue(context.Context, matchmaking.QueueName) (bool, error) {

@@ -24,9 +24,9 @@ func TestGetTicketWaits(t *testing.T) {
 		}, time.Second},
 		"check fails": {func(tickets *fakeTickets, watcher *application.TicketWatcher) {
 			tickets.settled = []matchmaking.TicketID{"1"}
-			tickets.err = errDatabase
+			tickets.checkErr = errDatabase
 			_ = watcher.Check(context.Background())
-			tickets.err = nil
+			tickets.checkErr = nil
 		}, 30 * time.Second},
 	}
 	for name, test := range tests {
