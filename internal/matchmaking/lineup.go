@@ -1,5 +1,10 @@
 package matchmaking
 
+import (
+	"math"
+	"slices"
+)
+
 type lineup struct {
 	first *Ticket
 	teams []Team
@@ -82,4 +87,20 @@ func (l *lineup) worst() (strongest, weakest int, imbalance float64) {
 		}
 	}
 	return strongest, weakest, imbalance
+}
+
+func (l *lineup) dropOutlier() {
+	home := l.teams[slices.IndexFunc(l.teams, func(team Team) bool { return slices.Contains(team, l.first) })]
+	var outlier int
+	var farthest float64
+	for i, team := range l.teams {
+		for _, goal := range l.goals {
+			distance := math.Abs(goal.strength(team)-goal.strength(home)) / goal.Ideal
+			if distance > farthest {
+				outlier, farthest = i, distance
+			}
+		}
+	}
+	l.spare = append(l.spare, l.teams[outlier]...)
+	l.teams = slices.Delete(l.teams, outlier, outlier+1)
 }

@@ -40,8 +40,10 @@ func (q Queue) formAll(waiting []*Ticket, lines []*line, now time.Time, minTeams
 		if first.status != StatusWaiting {
 			continue
 		}
-		teams := q.form(first, lines, q.isOverdue(first, now), teamSize)
-		if len(teams) < minTeams {
+		overdue := q.isOverdue(first, now)
+		tickets := append([]*Ticket{first}, q.candidates(first, lines, overdue)...)
+		teams := q.form(tickets, overdue, minTeams, teamSize)
+		if teams == nil {
 			continue
 		}
 		for _, team := range teams {
@@ -55,11 +57,27 @@ func (q Queue) formAll(waiting []*Ticket, lines []*line, now time.Time, minTeams
 	return matches
 }
 
-func (q Queue) form(first *Ticket, lines []*line, overdue bool, teamSize Range) []Team {
-	pool := newPool(append([]*Ticket{first}, q.candidates(first, lines, overdue)...), teamSize.Max)
+func (q Queue) form(tickets []*Ticket, overdue bool, minTeams int, teamSize Range) []Team {
+	for fill := teamSize.Max; fill >= teamSize.Min; fill-- {
+		lineup := q.arrange(tickets, teamSize, fill)
+		for len(lineup.teams) >= minTeams {
+			for lineup.improve() {
+			}
+			if lineup.meets(overdue) {
+				return lineup.teams
+			}
+			lineup.dropOutlier()
+		}
+	}
+	return nil
+}
+
+func (q Queue) arrange(tickets []*Ticket, teamSize Range, fill int) *lineup {
+	first := tickets[0]
+	pool := newPool(tickets, teamSize.Max)
 	var teams []Team
 	for len(teams) < q.teams.Max {
-		team := pool.takeTeam(teamSize, func(starter *Ticket) bool {
+		team := pool.takeTeam(teamSize, fill, func(starter *Ticket) bool {
 			return len(teams) > 0 || starter == first
 		})
 		if team == nil {
@@ -67,13 +85,7 @@ func (q Queue) form(first *Ticket, lines []*line, overdue bool, teamSize Range) 
 		}
 		teams = append(teams, team)
 	}
-	lineup := lineup{first: first, teams: teams, spare: pool.rest(), goals: q.balances}
-	for lineup.improve() {
-	}
-	if !lineup.meets(overdue) {
-		return nil
-	}
-	return teams
+	return &lineup{first: first, teams: teams, spare: pool.rest(), goals: q.balances}
 }
 
 func (q Queue) candidates(first *Ticket, lines []*line, overdue bool) []*Ticket {

@@ -62,6 +62,10 @@ func TestFormMatches(t *testing.T) {
 		{"never fewer than the minimum of teams", between(2, 4), exactly(1), []int{1}, late, ""},
 		{"smaller team after the patience ends", exactly(1), between(2, 4), []int{1, 2}, late, "0+1"},
 		{"never a team below the minimum", exactly(1), between(2, 4), []int{1}, late, ""},
+		{"two players split into two teams", exactly(2), between(1, 2), []int{1, 1}, late, "0 v 1"},
+		{"smaller teams when there are not enough for full ones", between(3, 4), between(1, 4), []int{1, 1, 1, 1, 1, 1}, late, "0+1 v 2+3 v 4+5"},
+		{"a large group faces smaller teams", exactly(3), between(1, 4), []int{3, 1, 1}, late, "0 v 1 v 2"},
+		{"smaller teams wait for the patience to end", exactly(2), between(1, 2), []int{1, 1}, soon, ""},
 		{"a full match is preferred even after the patience ends", exactly(1), between(1, 4), []int{1, 2, 3}, late, "0+2 | 1"},
 	}
 	for _, tt := range tests {

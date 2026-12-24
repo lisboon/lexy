@@ -34,13 +34,13 @@ func (p *pool) rest() []*Ticket {
 	return tickets
 }
 
-func (p *pool) takeTeam(size Range, canStart func(*Ticket) bool) Team {
+func (p *pool) takeTeam(size Range, fill int, canStart func(*Ticket) bool) Team {
 	for _, first := range p.sizesByAge(size.Max) {
 		if !canStart(p.oldest(first)) {
 			continue
 		}
 		ticket := p.take(first)
-		rest := bits.Len64(p.reachableSums(size.Max-first)) - 1
+		rest := bits.Len64(p.reachableSums(max(fill-first, 0))) - 1
 		if first+rest >= size.Min {
 			return append(Team{ticket}, p.takeExactly(rest)...)
 		}
