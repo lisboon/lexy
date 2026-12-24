@@ -8,6 +8,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -323,6 +324,14 @@ func TestOneInstanceLeasesTheQueue(t *testing.T) {
 
 	assertLease(first, "ranked", true)
 	assertLease(first, "ranked", true)
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatalf("Hostname: %v", err)
+	}
+	var owner string
+	if err := pool.QueryRow(t.Context(), "SELECT owner FROM queue_leases").Scan(&owner); err != nil || !strings.HasPrefix(owner, host+"-") {
+		t.Fatalf("owner = %q, err = %v, want it to start with %q", owner, err, host)
+	}
 	assertLease(second, "ranked", false)
 	assertLease(second, "casual", true)
 	if _, err := pool.Exec(t.Context(), "UPDATE queue_leases SET expires_at = now()"); err != nil {
