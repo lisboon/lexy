@@ -1,6 +1,7 @@
 package httpserver_test
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -102,8 +103,9 @@ func TestServeReportsAnAddressInUse(t *testing.T) {
 	defer func() { _ = listener.Close() }()
 	server := httpserver.New(listener.Addr().String(), time.Minute, http.NotFoundHandler())
 
-	if err := httpserver.Serve(t.Context(), slog.New(slog.DiscardHandler), server); err == nil {
-		t.Fatal("Serve = nil, want an error")
+	var logs bytes.Buffer
+	if err := httpserver.Serve(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), server); err == nil || logs.Len() > 0 {
+		t.Fatalf("err = %v, logs = %q, want an error and no log", err, logs.String())
 	}
 }
 
