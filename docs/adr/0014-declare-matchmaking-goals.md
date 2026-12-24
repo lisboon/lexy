@@ -36,6 +36,7 @@ A ticket carries numbers, called signals, one value for the whole group. A goal 
 * Each goal has an ideal and a limit. Until the patience of the queue ends, the oldest ticket of a match accepts only the ideal. After it, anything up to the limit, which can be `NoLimit`.
 * A queue without goals keeps the order of arrival.
 * The match starts from the oldest ticket and takes the nearest groups, by the signal of the first goal and up to half of each spread away from it, or the whole spread when the match has only two players. Groups of the same size then change places until the teams are as balanced as possible.
+* After the patience, a match that does not meet the goals loses the team farthest from the oldest ticket, down to the minimum of teams. Teams can also be smaller, down to their minimum.
 * Friends who play together can have a bonus per group size. It counts only to balance the teams, never as the skill of the player.
 
 One simulated day of 5v5, with friends playing better together:
@@ -49,10 +50,11 @@ One simulated day of 5v5, with friends playing better together:
 ### Consequences
 
 * Good, because skill, playstyle and roles are configuration, not code.
-* Good, because a queue of 20,000 tickets takes about 0.15 s, and about 1.4 s when a goal is impossible to meet.
+* Good, because a queue of 20,000 tickets takes about 0.06 s, in 5v5 or in 25 squads of 4. `BenchmarkFormMatches` measures it.
 * Bad, because a match is only as fair as the numbers sent, and the players of the simulation are invented.
 * Bad, because the bonus must be close to the real advantage: at half of it, 79% of the matches are fair.
 * Bad, because small queues are less fair: 77% with one group every 10 seconds.
+* Bad, because a goal that is impossible to meet is slow: about 1.6 s in 5v5 and up to 14 s in matches of 100 players.
 * Bad, because a player with rare numbers can wait until the ticket expires when a goal has a tight limit.
 
 ### Confirmation
