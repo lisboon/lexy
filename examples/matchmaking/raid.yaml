@@ -1,0 +1,13 @@
+queue: raid
+teams: 1
+teamSize: 18
+patience: 2m
+ticketLifetime: 10m
+goals:
+  - signal: playstyle
+    measure: spread
+    ideal: 0.3
+    limit: 0.6
+  - signal: skill
+    measure: spread
+    ideal: 900

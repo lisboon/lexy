@@ -1,0 +1,14 @@
+queue: ranked
+teams: 2
+teamSize: 5
+patience: 90s
+ticketLifetime: 10m
+goals:
+  - signal: skill
+    measure: spread
+    ideal: 400
+  - signal: skill
+    measure: balance
+    ideal: 35
+    limit: 70
+    groupBonus: {2: 25, 3: 50, 5: 90}
