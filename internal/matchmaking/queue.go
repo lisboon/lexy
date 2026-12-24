@@ -1,6 +1,7 @@
 package matchmaking
 
 import (
+	"maps"
 	"slices"
 	"time"
 )
@@ -23,9 +24,12 @@ type Queue struct {
 	teamSize       Range
 	patience       time.Duration
 	ticketLifetime time.Duration
+	signal         Signal
+	spreads        []Goal
+	balances       []Goal
 }
 
-func NewQueue(name QueueName, teams, teamSize Range, patience, ticketLifetime time.Duration) (Queue, error) {
+func NewQueue(name QueueName, teams, teamSize Range, patience, ticketLifetime time.Duration, goals ...Goal) (Queue, error) {
 	if !isToken(string(name)) {
 		return Queue{}, ErrInvalidQueueName
 	}
@@ -41,16 +45,31 @@ func NewQueue(name QueueName, teams, teamSize Range, patience, ticketLifetime ti
 	if patience < 0 || patience >= ticketLifetime {
 		return Queue{}, ErrInvalidPatience
 	}
-	return Queue{
+	queue := Queue{
 		name:           name,
 		teams:          teams,
 		teamSize:       teamSize,
 		patience:       patience,
 		ticketLifetime: ticketLifetime,
-	}, nil
+	}
+	for i, goal := range goals {
+		if !goal.isValid(teamSize.Max) || slices.ContainsFunc(goals[:i], goal.repeats) {
+			return Queue{}, ErrInvalidGoal
+		}
+		if i == 0 {
+			queue.signal = goal.Signal
+		}
+		goal.GroupBonus = maps.Clone(goal.GroupBonus)
+		if goal.Measure == MeasureSpread {
+			queue.spreads = append(queue.spreads, goal)
+		} else {
+			queue.balances = append(queue.balances, goal)
+		}
+	}
+	return queue, nil
 }
 
-func (q Queue) NewTicket(id TicketID, players []PlayerID, now time.Time) (*Ticket, error) {
+func (q Queue) NewTicket(id TicketID, players []PlayerID, signals map[Signal]float64, now time.Time) (*Ticket, error) {
 	if !isToken(string(id)) {
 		return nil, ErrInvalidTicketID
 	}
@@ -67,10 +86,21 @@ func (q Queue) NewTicket(id TicketID, players []PlayerID, now time.Time) (*Ticke
 		}
 		seen[player] = struct{}{}
 	}
+	for _, goal := range slices.Concat(q.spreads, q.balances) {
+		if _, sent := signals[goal.Signal]; !sent {
+			return nil, ErrMissingSignal
+		}
+	}
+	for _, value := range signals {
+		if !isValue(value) {
+			return nil, ErrInvalidSignal
+		}
+	}
 	return &Ticket{
 		id:        id,
 		queue:     q.name,
 		players:   slices.Clone(players),
+		signals:   maps.Clone(signals),
 		createdAt: now,
 		expiresAt: now.Add(q.ticketLifetime),
 	}, nil

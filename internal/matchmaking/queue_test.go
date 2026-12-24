@@ -27,11 +27,16 @@ func mustQueue(t *testing.T, teams, teamSize matchmaking.Range) matchmaking.Queu
 
 func mustTicket(t *testing.T, queue matchmaking.Queue, id string, players int, createdAt time.Time) *matchmaking.Ticket {
 	t.Helper()
+	return ticketWithSignals(t, queue, id, players, nil, createdAt)
+}
+
+func ticketWithSignals(t *testing.T, queue matchmaking.Queue, id string, players int, signals map[matchmaking.Signal]float64, createdAt time.Time) *matchmaking.Ticket {
+	t.Helper()
 	ids := make([]matchmaking.PlayerID, players)
 	for i := range ids {
 		ids[i] = matchmaking.PlayerID(id + "-" + strings.Repeat("x", i+1))
 	}
-	ticket, err := queue.NewTicket(matchmaking.TicketID(id), ids, createdAt)
+	ticket, err := queue.NewTicket(matchmaking.TicketID(id), ids, signals, createdAt)
 	if err != nil {
 		t.Fatalf("NewTicket: %v", err)
 	}
@@ -92,7 +97,7 @@ func TestNewTicketRejectsInvalidInput(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := mustQueue(t, exactly(2), exactly(2)).NewTicket(tt.id, tt.players, start)
+			_, err := mustQueue(t, exactly(2), exactly(2)).NewTicket(tt.id, tt.players, nil, start)
 
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
@@ -131,7 +136,7 @@ func TestCancelCanBeRepeated(t *testing.T) {
 
 func TestTicketKeepsItsOwnPlayers(t *testing.T) {
 	players := []matchmaking.PlayerID{"ana", "bia"}
-	ticket, err := mustQueue(t, exactly(2), exactly(2)).NewTicket("1", players, start)
+	ticket, err := mustQueue(t, exactly(2), exactly(2)).NewTicket("1", players, nil, start)
 	if err != nil {
 		t.Fatalf("NewTicket: %v", err)
 	}

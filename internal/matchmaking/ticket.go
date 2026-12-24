@@ -18,6 +18,7 @@ type Ticket struct {
 	id        TicketID
 	queue     QueueName
 	players   []PlayerID
+	signals   map[Signal]float64
 	status    Status
 	createdAt time.Time
 	expiresAt time.Time
