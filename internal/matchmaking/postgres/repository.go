@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"time"
 
@@ -23,7 +24,8 @@ type Repository struct {
 }
 
 func NewRepository(pool *pgxpool.Pool) *Repository {
-	return &Repository{pool: pool, owner: rand.Text()}
+	host, _ := os.Hostname()
+	return &Repository{pool: pool, owner: host + "-" + rand.Text()}
 }
 
 func (r *Repository) CreateTicket(ctx context.Context, ticket *matchmaking.Ticket) error {
