@@ -1,13 +1,16 @@
 package rpc_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -22,6 +25,7 @@ import (
 )
 
 type fakeTickets struct {
+	delay   time.Duration
 	created *matchmaking.Ticket
 	status  matchmaking.Status
 	err     error
@@ -37,6 +41,7 @@ func (f *fakeTickets) UpdateTicket(context.Context, matchmaking.TicketID, func(*
 }
 
 func (f *fakeTickets) FindTicket(_ context.Context, id matchmaking.TicketID) (*matchmaking.Ticket, error) {
+	time.Sleep(f.delay)
 	return matchmaking.RestoreTicket(matchmaking.TicketRecord{ID: id, Status: f.status, ExpiresAt: time.Now().Add(time.Minute)}), f.err
 }
 
@@ -44,7 +49,7 @@ func (f *fakeTickets) FindMatch(context.Context, matchmaking.TicketID) (applicat
 	return application.Match{ID: "match", Teams: [][]matchmaking.PlayerID{{"a", "b"}, {"c"}}}, nil
 }
 
-func newClient(t *testing.T, tickets *fakeTickets, options ...connecthttp.Option) matchmakingv1connect.MatchmakingServiceClient {
+func newHandler(t *testing.T, tickets *fakeTickets, logger *slog.Logger) http.Handler {
 	t.Helper()
 	queue, err := matchmaking.NewQueue(matchmaking.Rules{
 		Name: "ranked", Teams: matchmaking.Range{Min: 2, Max: 2}, TeamSize: matchmaking.Range{Min: 2, Max: 2}, TicketLifetime: time.Minute,
@@ -53,12 +58,17 @@ func newClient(t *testing.T, tickets *fakeTickets, options ...connecthttp.Option
 	if err != nil {
 		t.Fatalf("NewQueue: %v", err)
 	}
-	server := httptest.NewUnstartedServer(rpc.NewHandler(
+	return rpc.NewHandler(
 		application.NewCreateTicketHandler(map[matchmaking.QueueName]matchmaking.Queue{"ranked": queue}, tickets, time.Now),
 		application.NewGetTicketHandler(tickets, nil, time.Now),
 		application.NewCancelTicketHandler(tickets, time.Now),
-		slog.New(slog.DiscardHandler),
-	))
+		logger,
+	)
+}
+
+func newClient(t *testing.T, tickets *fakeTickets, options ...connecthttp.Option) matchmakingv1connect.MatchmakingServiceClient {
+	t.Helper()
+	server := httptest.NewUnstartedServer(newHandler(t, tickets, slog.New(slog.DiscardHandler)))
 	server.EnableHTTP2 = true
 	server.StartTLS()
 	t.Cleanup(server.Close)
@@ -147,6 +157,47 @@ func TestErrorsHaveACode(t *testing.T) {
 				if strings.Contains(err.Error(), failure.Error()) {
 					t.Errorf("err = %v, leaks the cause", err)
 				}
+			}
+		})
+	}
+}
+
+func TestOnlyFailuresOfTheServiceAreLogged(t *testing.T) {
+	const create, get, cancel = matchmakingv1connect.MatchmakingServiceCreateTicketProcedure,
+		matchmakingv1connect.MatchmakingServiceGetTicketProcedure, matchmakingv1connect.MatchmakingServiceCancelTicketProcedure
+
+	tests := map[string]struct {
+		procedure string
+		patience  time.Duration
+		leaves    bool
+		want      bool
+	}{
+		"read fails":                              {get, time.Minute, false, true},
+		"read of a caller that is gone":           {get, time.Minute, true, false},
+		"read of a caller that waited too little": {get, time.Millisecond, false, false},
+		"creation of a caller that is gone":       {create, time.Minute, true, true},
+		"cancellation of a caller that is gone":   {cancel, time.Minute, true, true},
+	}
+	for name, test := range tests {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, leave := context.WithTimeout(t.Context(), test.patience)
+			defer leave()
+			if test.leaves {
+				leave()
+			}
+			var logs bytes.Buffer
+			handler := newHandler(t, &fakeTickets{delay: time.Second, err: errors.New("database unavailable")}, slog.New(slog.NewTextHandler(&logs, nil)))
+			body := `{"ticketId":"1"}`
+			if test.procedure == create {
+				body = `{"ticketId":"1","queue":"ranked","playerIds":["a"],"signals":{"skill":1}}`
+			}
+			request := httptest.NewRequestWithContext(ctx, http.MethodPost, test.procedure, strings.NewReader(body))
+			request.Header.Set("Content-Type", "application/json")
+
+			handler.ServeHTTP(httptest.NewRecorder(), request)
+
+			if got := strings.Contains(logs.String(), "level=ERROR"); got != test.want {
+				t.Errorf("%s: logged an error = %v, want %v: %s", name, got, test.want, logs.String())
 			}
 		})
 	}

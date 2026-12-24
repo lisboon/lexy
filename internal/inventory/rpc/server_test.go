@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -274,34 +275,39 @@ func TestGetInventoryRejectsCall(t *testing.T) {
 
 func TestGetInventoryLogsOnlyRealFailures(t *testing.T) {
 	failing := readerFunc(func(inventory.PlayerID, inventory.ItemID, int32) ([]inventory.Stack, error) {
+		time.Sleep(time.Second)
 		return nil, errors.New("database unavailable")
 	})
-	canceled, cancel := context.WithCancel(t.Context())
-	cancel()
-
 	tests := map[string]struct {
-		ctx  context.Context
-		want bool
+		patience time.Duration
+		leaves   bool
+		want     bool
 	}{
-		"database failure": {t.Context(), true},
-		"caller is gone":   {canceled, false},
+		"database failure":         {time.Minute, false, true},
+		"caller is gone":           {time.Minute, true, false},
+		"caller waited too little": {time.Millisecond, false, false},
 	}
 	for name, test := range tests {
-		t.Run(name, func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, leave := context.WithTimeout(t.Context(), test.patience)
+			defer leave()
+			if test.leaves {
+				leave()
+			}
 			var logs bytes.Buffer
 			handler := rpc.NewHandler(
 				application.NewApplyTransactionsHandler(inMemory()),
 				application.NewGetInventoryHandler(failing),
 				slog.New(slog.NewTextHandler(&logs, nil)),
 			)
-			request := httptest.NewRequestWithContext(test.ctx, http.MethodPost,
+			request := httptest.NewRequestWithContext(ctx, http.MethodPost,
 				inventoryv1connect.InventoryServiceGetInventoryProcedure, strings.NewReader(`{"playerId":"a"}`))
 			request.Header.Set("Content-Type", "application/json")
 
 			handler.ServeHTTP(httptest.NewRecorder(), request)
 
 			if got := strings.Contains(logs.String(), "level=ERROR"); got != test.want {
-				t.Fatalf("logged an error = %v, want %v: %s", got, test.want, logs.String())
+				t.Errorf("%s: logged an error = %v, want %v: %s", name, got, test.want, logs.String())
 			}
 		})
 	}
