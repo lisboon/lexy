@@ -16,7 +16,7 @@ Thanks for helping. Lexy grows in small, finished steps, so every change should 
 | [golangci-lint](https://golangci-lint.run/docs/welcome/install/) 2.16.0 | `golangci-lint run` |
 | [sqlc](https://docs.sqlc.dev/en/latest/overview/install.html) 1.31.1 | `sqlc generate` after changing a query or a migration |
 | [Buf](https://buf.build/docs/cli/installation/) 1.76.0 | `buf lint`, `buf format -w` and `buf generate` after changing a contract |
-| [Atlas Community](https://atlasgo.io/community-edition) | `atlas migrate hash --dir file://internal/inventory/postgres/migrations` after adding a migration |
+| [Atlas Community](https://atlasgo.io/community-edition) | `atlas migrate hash --dir file://internal/<service>/postgres/migrations` after adding a migration |
 
 ## Branches
 

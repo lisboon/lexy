@@ -33,7 +33,7 @@ Lexy is the backend a multiplayer game needs around its game servers: player inv
 ## How It Works
 
 ```
-Game client ──HTTP/JSON (Connect)──► Lexy services
+Game backend ──service token─────────► Lexy services
                                        ├── matchmaking   queue and tickets
                                        ├── session       asks Agones for a game server
 Game server ──service token───────────►└── inventory     items and idempotent transactions
@@ -130,6 +130,8 @@ Each service has its own database, `inventory` and `matchmaking`, with `lexy` as
 
 `GET /healthz` answers 200 while the service accepts requests. It does not check the database, so a database failure does not restart every instance.
 
+Run several instances of matchmaking for availability: one forms the matches of each queue, and `SELECT * FROM queue_leases` shows which. A log with `was slow` means that a round took more than 3 seconds. Keep the clocks of the machines synchronized (NTP): with a difference, a group that was told `EXPIRED` can still get a match.
+
 ---
 
 ## Try a Matchmaking Queue
@@ -160,6 +162,7 @@ curl http://localhost:8081/lexy.matchmaking.v1.MatchmakingService/GetTicket \
 * `CancelTicket` takes a `ticketId` and leaves the queue. It fails once there is a match.
 * Sending the same ticket again is safe. A player waits in one ticket at a time.
 * Use a new `ticketId` each time a group enters a queue. An id that was cancelled or expired is refused, and one that has a match keeps that match.
+* A new goal does not apply to groups that already wait: without its signal, they stay until their tickets expire. Add it to an empty queue, or create a queue with another name.
 * A match has no game server yet. Agones is the next step.
 
 ### Choose the Goals
