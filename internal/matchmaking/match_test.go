@@ -175,6 +175,45 @@ func TestFormMatchesNeverLeavesAFullTeamBehind(t *testing.T) {
 	}
 }
 
+func TestAMatchIsFormedWheneverOneIsPossible(t *testing.T) {
+	ranges := []matchmaking.Range{{Min: 1, Max: 2}, {Min: 1, Max: 3}, {Min: 2, Max: 3}, {Min: 2, Max: 2}}
+	for _, teams := range ranges {
+		for _, teamSize := range ranges {
+			queue := mustQueue(t, teams, teamSize)
+			for _, groups := range groupsUpTo(teamSize.Max, 6) {
+				possible := false
+				for count := teams.Min; count <= teams.Max; count++ {
+					possible = possible || canFill(make([]int, count), groups, teamSize)
+				}
+
+				matches := queue.FormMatches(waitingGroups(t, queue, groups...), start.Add(11*time.Second))
+
+				if formed := len(matches) > 0; formed != possible {
+					t.Fatalf("teams %v, team size %v, groups %v: formed = %t, want %t", teams, teamSize, groups, formed, possible)
+				}
+			}
+		}
+	}
+}
+
+func canFill(teams, groups []int, teamSize matchmaking.Range) bool {
+	if len(groups) == 0 {
+		return slices.Min(teams) >= teamSize.Min
+	}
+	for i := range teams {
+		if teams[i]+groups[0] > teamSize.Max {
+			continue
+		}
+		teams[i] += groups[0]
+		filled := canFill(teams, groups[1:], teamSize)
+		teams[i] -= groups[0]
+		if filled {
+			return true
+		}
+	}
+	return canFill(teams, groups[1:], teamSize)
+}
+
 func groupsUpTo(maxSize, count int) [][]int {
 	if count == 0 {
 		return [][]int{nil}

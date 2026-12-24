@@ -25,6 +25,24 @@ type Goal struct {
 	GroupBonus map[int]float64
 }
 
+func (g Goal) difference(match Match) float64 {
+	if g.Measure == MeasureBalance {
+		_, _, difference := g.compare(match.Teams)
+		return difference
+	}
+	values := noExtremes
+	for _, team := range match.Teams {
+		for _, ticket := range team {
+			values = values.with(ticket.signals[g.Signal])
+		}
+	}
+	return values.difference()
+}
+
+func (g Goal) IsIdeal(match Match) bool {
+	return g.difference(match) <= g.accepted(false)
+}
+
 func (g Goal) isValid(maxGroup int) bool {
 	if !isToken(string(g.Signal)) || g.Measure < MeasureSpread || g.Measure > MeasureBalance {
 		return false

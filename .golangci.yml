@@ -26,11 +26,24 @@ linters:
           allow:
             - $gostd
             - github.com/lisboon/lexy/internal/inventory$
+        matchmaking-simulation:
+          list-mode: strict
+          files:
+            - "**/internal/matchmaking/simulation/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/lisboon/lexy/internal/matchmaking$
     revive:
       rules:
         - name: error-naming
         - name: receiver-naming
         - name: var-naming
+  exclusions:
+    rules:
+      - path: internal/matchmaking/simulation/
+        linters: [gosec]
+        text: G404
 
 formatters:
   enable:

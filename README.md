@@ -17,6 +17,7 @@
 - [What Lexy Is](#what-lexy-is)
 - [How It Works](#how-it-works)
 - [Getting Started](#getting-started)
+- [Try a Matchmaking Queue](#try-a-matchmaking-queue)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
@@ -126,6 +127,48 @@ The database is `inventory`, with `lexy` as user and password. These credentials
 | `LEXY_ADDRESS`        | Address to listen on. Default `:8080`                                                   |
 
 `GET /healthz` answers 200 while the service accepts requests. It does not check the database, so a database failure does not restart every instance.
+
+---
+
+## Try a Matchmaking Queue
+
+The studio describes a good match with goals, and the simulator shows if they can be met before any player waits. It runs the same code as the queue will. Requires [Go](https://go.dev/dl/) 1.27.5.
+
+```bash
+go run ./cmd/simulator examples/matchmaking/ranked.yaml examples/matchmaking/players.yaml
+```
+
+```
+Queue ranked, one simulated day
+
+GOAL            MATCHES AT THE IDEAL
+skill spread    84.3%
+skill balance   96.5%
+
+GROUP OF   PLAYERS   AVERAGE WAIT   95% WAIT UP TO   NEVER MATCHED
+1          24300     19s            1m15s            0.0%
+2          15066     16s            1m12s            0.0%
+3          10992     18s            1m23s            0.1%
+5          9600      26s            1m34s            2.1%
+Any        59958     19s            1m23s            0.4%
+
+WHAT IF                 MATCHES WITH EVERY IDEAL   AVERAGE WAIT   95% WAIT UP TO   NEVER MATCHED
+As configured           83.5%                      19s            1m23s            0.4%
+Patience of 45s         70.7%                      17s            48s              0.4%
+Patience of 3m0s        90.6%                      22s            1m39s            0.3%
+Without skill spread    12.5%                      13s            49s              0.6%
+Without skill balance   47.6%                      15s            1m5s             0.0%
+```
+
+| Field of a goal | Value                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------- |
+| `signal`        | Name of a number the studio sends with each group, such as skill or playstyle               |
+| `measure`       | `spread`, between any two groups of a match, or `balance`, between the averages of the teams |
+| `ideal`         | Largest difference accepted until the `patience` of the queue ends                          |
+| `limit`         | Largest difference accepted after it. Without it, any difference                            |
+| `groupBonus`    | Points added to friends who play together, by group size. Only for `balance`                |
+
+The players are invented, so use the report to compare goals, not to predict a launch. [`raid.yaml`](examples/matchmaking/raid.yaml) matches by playstyle, without a rank.
 
 ---
 

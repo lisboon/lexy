@@ -32,6 +32,10 @@ func (t *Ticket) Players() []PlayerID {
 	return slices.Clone(t.players)
 }
 
+func (t *Ticket) CreatedAt() time.Time {
+	return t.createdAt
+}
+
 func (t *Ticket) Status(now time.Time) Status {
 	if t.status == StatusWaiting && !now.Before(t.expiresAt) {
 		return StatusExpired

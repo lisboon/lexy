@@ -109,6 +109,9 @@ func TestNewTicketRejectsInvalidInput(t *testing.T) {
 func TestTicketExpiresAtTheEndOfItsLifetime(t *testing.T) {
 	ticket := mustTicket(t, mustQueue(t, exactly(2), exactly(1)), "1", 1, start)
 
+	if got := ticket.CreatedAt(); !got.Equal(start) {
+		t.Fatalf("created at = %v, want %v", got, start)
+	}
 	if got := ticket.Status(start.Add(time.Minute - 1)); got != matchmaking.StatusWaiting {
 		t.Fatalf("status before the end = %v, want waiting", got)
 	}
