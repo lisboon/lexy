@@ -21,7 +21,9 @@ type (
 func duel(t *testing.T, goals ...matchmaking.Goal) matchmaking.Queue {
 	t.Helper()
 	two, solo := matchmaking.Range{Min: 2, Max: 2}, matchmaking.Range{Min: 1, Max: 1}
-	queue, err := matchmaking.NewQueue("duel", two, solo, time.Minute, 5*time.Minute, goals...)
+	queue, err := matchmaking.NewQueue(matchmaking.Rules{
+		Name: "duel", Teams: two, TeamSize: solo, Patience: time.Minute, TicketLifetime: 5 * time.Minute, Goals: goals,
+	})
 	if err != nil {
 		t.Fatalf("NewQueue: %v", err)
 	}
@@ -91,7 +93,7 @@ func TestDayMeasuresTheWait(t *testing.T) {
 func coop(t *testing.T, size int) matchmaking.Queue {
 	t.Helper()
 	one, players := matchmaking.Range{Min: 1, Max: 1}, matchmaking.Range{Min: size, Max: size}
-	queue, err := matchmaking.NewQueue("co-op", one, players, 0, time.Minute)
+	queue, err := matchmaking.NewQueue(matchmaking.Rules{Name: "co-op", Teams: one, TeamSize: players, TicketLifetime: time.Minute})
 	if err != nil {
 		t.Fatalf("NewQueue: %v", err)
 	}

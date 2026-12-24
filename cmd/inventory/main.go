@@ -15,8 +15,9 @@ import (
 
 	"github.com/lisboon/lexy/internal/auth"
 	"github.com/lisboon/lexy/internal/inventory/application"
-	"github.com/lisboon/lexy/internal/inventory/postgres"
+	inventorypostgres "github.com/lisboon/lexy/internal/inventory/postgres"
 	"github.com/lisboon/lexy/internal/inventory/rpc"
+	"github.com/lisboon/lexy/internal/platform/postgres"
 )
 
 const (
@@ -54,7 +55,7 @@ func run(logger *slog.Logger) error {
 	defer pool.Close()
 
 	mux := http.NewServeMux()
-	repository := postgres.NewRepository(pool)
+	repository := inventorypostgres.NewRepository(pool)
 	handler := rpc.NewHandler(
 		application.NewApplyTransactionsHandler(repository),
 		application.NewGetInventoryHandler(repository),

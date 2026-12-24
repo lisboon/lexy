@@ -8,7 +8,6 @@ import (
 	"sync"
 
 	"github.com/lisboon/lexy/internal/matchmaking"
-	"github.com/lisboon/lexy/internal/matchmaking/config"
 	"github.com/lisboon/lexy/internal/matchmaking/simulation"
 )
 
@@ -23,10 +22,10 @@ type scenario struct {
 	report *simulation.Report
 }
 
-func scenarios(configured config.Queue) []*scenario {
+func scenarios(configured matchmaking.Rules) []*scenario {
 	var all []*scenario
-	add := func(name string, changed config.Queue) {
-		if queue, err := changed.Build(); err == nil {
+	add := func(name string, changed matchmaking.Rules) {
+		if queue, err := matchmaking.NewQueue(changed); err == nil {
 			all = append(all, &scenario{name: name, queue: queue})
 		}
 	}

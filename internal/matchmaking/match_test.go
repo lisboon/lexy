@@ -95,7 +95,7 @@ func TestOnlyTheTicketThatWaitedStartsAPartialMatch(t *testing.T) {
 
 func TestFormMatchesSkipsTicketsThatCannotPlay(t *testing.T) {
 	queue := mustQueue(t, exactly(1), exactly(2))
-	other, err := matchmaking.NewQueue("casual", exactly(1), exactly(2), 0, time.Minute)
+	other, err := matchmaking.NewQueue(matchmaking.Rules{Name: "casual", Teams: exactly(1), TeamSize: exactly(2), TicketLifetime: time.Minute})
 	if err != nil {
 		t.Fatalf("NewQueue: %v", err)
 	}

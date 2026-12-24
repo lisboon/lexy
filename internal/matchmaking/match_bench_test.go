@@ -23,7 +23,9 @@ func BenchmarkFormMatches(b *testing.B) {
 	}
 	for _, tt := range tests {
 		b.Run(tt.name, func(b *testing.B) {
-			queue, err := matchmaking.NewQueue("ranked", tt.queue[0], tt.queue[1], 10*time.Second, time.Minute, tt.goals...)
+			queue, err := matchmaking.NewQueue(matchmaking.Rules{
+				Name: "ranked", Teams: tt.queue[0], TeamSize: tt.queue[1], Patience: 10 * time.Second, TicketLifetime: time.Minute, Goals: tt.goals,
+			})
 			if err != nil {
 				b.Fatalf("NewQueue: %v", err)
 			}

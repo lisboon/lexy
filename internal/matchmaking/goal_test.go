@@ -45,7 +45,9 @@ func solos(skills ...float64) []group {
 
 func queueWithGoals(t *testing.T, teams, teamSize matchmaking.Range, goals ...matchmaking.Goal) matchmaking.Queue {
 	t.Helper()
-	queue, err := matchmaking.NewQueue("ranked", teams, teamSize, 10*time.Second, time.Minute, goals...)
+	queue, err := matchmaking.NewQueue(matchmaking.Rules{
+		Name: "ranked", Teams: teams, TeamSize: teamSize, Patience: 10 * time.Second, TicketLifetime: time.Minute, Goals: goals,
+	})
 	if err != nil {
 		t.Fatalf("NewQueue: %v", err)
 	}
@@ -82,7 +84,9 @@ func TestNewQueueRejectsInvalidGoals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := matchmaking.NewQueue("ranked", exactly(2), exactly(5), 0, time.Minute, tt.goals...)
+			_, err := matchmaking.NewQueue(matchmaking.Rules{
+				Name: "ranked", Teams: exactly(2), TeamSize: exactly(5), TicketLifetime: time.Minute, Goals: tt.goals,
+			})
 
 			if !errors.Is(err, matchmaking.ErrInvalidGoal) {
 				t.Fatalf("err = %v, want %v", err, matchmaking.ErrInvalidGoal)

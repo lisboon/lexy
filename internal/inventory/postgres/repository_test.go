@@ -8,60 +8,29 @@ import (
 	"maps"
 	"math"
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/testcontainers/testcontainers-go"
-	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/lisboon/lexy/internal/inventory"
 	"github.com/lisboon/lexy/internal/inventory/application"
 	"github.com/lisboon/lexy/internal/inventory/postgres"
+	"github.com/lisboon/lexy/internal/platform/postgrestest"
 )
 
 var pool *pgxpool.Pool
 
 func TestMain(m *testing.M) {
-	code, err := run(m)
+	code, err := postgrestest.Run("migrations", func(started *pgxpool.Pool) int {
+		pool = started
+		return m.Run()
+	})
 	if err != nil {
 		log.Fatal(err)
 	}
 	os.Exit(code)
-}
-
-func run(m *testing.M) (code int, err error) {
-	ctx := context.Background()
-
-	migrations, err := filepath.Glob("migrations/*.sql")
-	if err != nil {
-		return 0, fmt.Errorf("list migrations: %w", err)
-	}
-
-	container, err := tcpostgres.Run(ctx, "postgres:18-alpine",
-		tcpostgres.WithOrderedInitScripts(migrations...),
-		tcpostgres.BasicWaitStrategies(),
-	)
-	defer func() {
-		err = errors.Join(err, testcontainers.TerminateContainer(container))
-	}()
-	if err != nil {
-		return 0, fmt.Errorf("start postgres: %w", err)
-	}
-
-	url, err := container.ConnectionString(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("read connection string: %w", err)
-	}
-	pool, err = postgres.Open(ctx, url)
-	if err != nil {
-		return 0, err
-	}
-	defer pool.Close()
-
-	return m.Run(), nil
 }
 
 func newHandler(t *testing.T) *application.ApplyTransactionsHandler {

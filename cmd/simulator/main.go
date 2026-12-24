@@ -32,7 +32,7 @@ func run(paths []string, timeout time.Duration, output io.Writer) error {
 	if err != nil {
 		return err
 	}
-	queue, err := config.ParseQueue(queueData)
+	rules, err := config.ParseRules(queueData)
 	if err != nil {
 		return err
 	}
@@ -50,9 +50,9 @@ func run(paths []string, timeout time.Duration, output io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	all := scenarios(queue)
-	if err := simulate(ctx, all, queue.Goals, players); err != nil {
+	all := scenarios(rules)
+	if err := simulate(ctx, all, rules.Goals, players); err != nil {
 		return err
 	}
-	return writeReport(output, queue, all)
+	return writeReport(output, rules, all)
 }

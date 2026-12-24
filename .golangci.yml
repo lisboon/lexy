@@ -26,6 +26,14 @@ linters:
           allow:
             - $gostd
             - github.com/lisboon/lexy/internal/inventory$
+        matchmaking-application:
+          list-mode: strict
+          files:
+            - "**/internal/matchmaking/application/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/lisboon/lexy/internal/matchmaking$
         matchmaking-simulation:
           list-mode: strict
           files:

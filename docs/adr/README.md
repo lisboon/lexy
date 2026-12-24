@@ -21,6 +21,7 @@ One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is n
 | [0013](0013-form-matches-from-whole-groups.md) | Form matches from whole groups | Accepted |
 | [0014](0014-declare-matchmaking-goals.md) | Declare matchmaking goals | Accepted |
 | [0015](0015-simulate-matchmaking-with-the-production-code.md) | Simulate matchmaking with the production code | Accepted |
+| [0016](0016-lease-each-matchmaking-queue.md) | Lease each matchmaking queue to one instance | Accepted |
 
 ## Template
 

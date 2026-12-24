@@ -1,6 +1,7 @@
 package matchmaking
 
 import (
+	"maps"
 	"slices"
 	"time"
 )
@@ -22,6 +23,40 @@ type Ticket struct {
 	status    Status
 	createdAt time.Time
 	expiresAt time.Time
+}
+
+type TicketRecord struct {
+	ID        TicketID
+	Queue     QueueName
+	Players   []PlayerID
+	Signals   map[Signal]float64
+	Status    Status
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
+func RestoreTicket(record TicketRecord) *Ticket {
+	return &Ticket{
+		id:        record.ID,
+		queue:     record.Queue,
+		players:   slices.Clone(record.Players),
+		signals:   maps.Clone(record.Signals),
+		status:    record.Status,
+		createdAt: record.CreatedAt,
+		expiresAt: record.ExpiresAt,
+	}
+}
+
+func (t *Ticket) Record() TicketRecord {
+	return TicketRecord{
+		ID:        t.id,
+		Queue:     t.queue,
+		Players:   slices.Clone(t.players),
+		Signals:   maps.Clone(t.signals),
+		Status:    t.status,
+		CreatedAt: t.createdAt,
+		ExpiresAt: t.expiresAt,
+	}
 }
 
 func (t *Ticket) ID() TicketID {
@@ -52,4 +87,8 @@ func (t *Ticket) Cancel(now time.Time) error {
 	}
 	t.status = StatusCancelled
 	return nil
+}
+
+func (t *Ticket) Repeats(other *Ticket) bool {
+	return t.id == other.id && t.queue == other.queue && slices.Equal(t.players, other.players) && maps.Equal(t.signals, other.signals)
 }

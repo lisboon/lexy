@@ -10,11 +10,10 @@ import (
 	"time"
 
 	"github.com/lisboon/lexy/internal/matchmaking"
-	"github.com/lisboon/lexy/internal/matchmaking/config"
 	"github.com/lisboon/lexy/internal/matchmaking/simulation"
 )
 
-func writeReport(output io.Writer, configured config.Queue, all []*scenario) error {
+func writeReport(output io.Writer, configured matchmaking.Rules, all []*scenario) error {
 	rows := []string{fmt.Sprintf("Queue %s, one simulated day", configured.Name), ""}
 	if report := all[0].report; report != nil {
 		rows = slices.Concat(rows, goalRows(configured.Goals, report), groupRows(report))

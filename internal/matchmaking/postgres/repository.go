@@ -1,0 +1,280 @@
+package postgres
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lisboon/lexy/internal/matchmaking"
+	"github.com/lisboon/lexy/internal/matchmaking/application"
+	"github.com/lisboon/lexy/internal/matchmaking/postgres/db"
+)
+
+type Repository struct {
+	pool  *pgxpool.Pool
+	owner string
+}
+
+func NewRepository(pool *pgxpool.Pool) *Repository {
+	return &Repository{pool: pool, owner: rand.Text()}
+}
+
+func (r *Repository) CreateTicket(ctx context.Context, ticket *matchmaking.Ticket) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		queries := db.New(tx)
+
+		created, err := insertTicket(ctx, queries, ticket)
+		if err != nil {
+			return fmt.Errorf("insert ticket: %w", err)
+		}
+		if !created {
+			return checkRepeated(ctx, queries, ticket)
+		}
+		return reservePlayers(ctx, queries, ticket.Record())
+	})
+}
+
+func (r *Repository) UpdateTicket(ctx context.Context, id matchmaking.TicketID, update func(*matchmaking.Ticket) error) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		queries := db.New(tx)
+
+		row, err := queries.LockTicket(ctx, string(id))
+		if err != nil {
+			return ticketError(err)
+		}
+		ticket, err := toTicket(row)
+		if err != nil {
+			return err
+		}
+		if err := update(ticket); err != nil {
+			return err
+		}
+		if ticket.Record().Status != matchmaking.StatusCancelled {
+			return nil
+		}
+		if err := queries.CancelTicket(ctx, row.ID); err != nil {
+			return err
+		}
+		return queries.DeleteWaitingPlayers(ctx, []string{row.ID})
+	})
+}
+
+func (r *Repository) FindTicket(ctx context.Context, id matchmaking.TicketID) (*matchmaking.Ticket, error) {
+	row, err := db.New(r.pool).GetTicket(ctx, string(id))
+	if err != nil {
+		return nil, ticketError(err)
+	}
+	return toTicket(row)
+}
+
+func (r *Repository) FindMatch(ctx context.Context, id matchmaking.TicketID) (application.Match, error) {
+	rows, err := db.New(r.pool).ListMatchPlayers(ctx, string(id))
+	if err != nil {
+		return application.Match{}, err
+	}
+
+	var match application.Match
+	for _, row := range rows {
+		match.ID = matchmaking.MatchID(row.MatchID)
+		if int(row.Team) == len(match.Teams) {
+			match.Teams = append(match.Teams, nil)
+		}
+		match.Teams[row.Team] = append(match.Teams[row.Team], toPlayers(row.PlayerIds)...)
+	}
+	return match, nil
+}
+
+func (r *Repository) LeaseQueue(ctx context.Context, queue matchmaking.QueueName) (bool, error) {
+	leased, err := db.New(r.pool).LeaseQueue(ctx, db.LeaseQueueParams{Queue: string(queue), Owner: r.owner})
+	return leased == 1, err
+}
+
+func (r *Repository) ListWaitingTickets(ctx context.Context, queue matchmaking.QueueName, now time.Time) ([]*matchmaking.Ticket, error) {
+	rows, err := db.New(r.pool).ListWaitingTickets(ctx, db.ListWaitingTicketsParams{Queue: string(queue), Now: now})
+	if err != nil {
+		return nil, err
+	}
+
+	tickets := make([]*matchmaking.Ticket, len(rows))
+	for i, row := range rows {
+		if tickets[i], err = toTicket(row); err != nil {
+			return nil, err
+		}
+	}
+	return tickets, nil
+}
+
+func (r *Repository) SaveMatches(ctx context.Context, queue matchmaking.QueueName, matches []matchmaking.Match, now time.Time) (int, error) {
+	saved := 0
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		queries := db.New(tx)
+
+		waiting, err := queries.LockWaitingTickets(ctx, db.LockWaitingTicketsParams{Ids: ticketIDsOf(matches), Now: now})
+		if err != nil {
+			return fmt.Errorf("lock waiting tickets: %w", err)
+		}
+		complete := completeMatches(matches, waiting)
+		if len(complete) == 0 {
+			return nil
+		}
+		saved = len(complete)
+		return insertMatches(ctx, queries, queue, complete, now)
+	})
+	return saved, err
+}
+
+func insertTicket(ctx context.Context, queries *db.Queries, ticket *matchmaking.Ticket) (bool, error) {
+	record := ticket.Record()
+	signals, err := json.Marshal(record.Signals)
+	if err != nil {
+		return false, err
+	}
+	inserted, err := queries.InsertTicket(ctx, db.InsertTicketParams{
+		ID:        string(record.ID),
+		Queue:     string(record.Queue),
+		PlayerIds: fromPlayers(record.Players),
+		Signals:   signals,
+		CreatedAt: record.CreatedAt,
+		ExpiresAt: record.ExpiresAt,
+	})
+	return inserted == 1, err
+}
+
+func checkRepeated(ctx context.Context, queries *db.Queries, ticket *matchmaking.Ticket) error {
+	row, err := queries.GetTicket(ctx, string(ticket.ID()))
+	if err != nil {
+		return err
+	}
+	existing, err := toTicket(row)
+	if err != nil {
+		return err
+	}
+	if !ticket.Repeats(existing) {
+		return matchmaking.ErrTicketConflict
+	}
+	return nil
+}
+
+func reservePlayers(ctx context.Context, queries *db.Queries, record matchmaking.TicketRecord) error {
+	players := fromPlayers(record.Players)
+	err := queries.ReleaseExpiredPlayers(ctx, db.ReleaseExpiredPlayersParams{PlayerIds: players, Now: record.CreatedAt})
+	if err != nil {
+		return fmt.Errorf("release expired players: %w", err)
+	}
+	reserved, err := queries.InsertWaitingPlayers(ctx, db.InsertWaitingPlayersParams{TicketID: string(record.ID), PlayerIds: players})
+	if err != nil {
+		return fmt.Errorf("insert waiting players: %w", err)
+	}
+	if reserved != int64(len(players)) {
+		return matchmaking.ErrPlayerWaiting
+	}
+	return nil
+}
+
+func ticketIDsOf(matches []matchmaking.Match) []string {
+	var ids []string
+	for _, match := range matches {
+		for _, ticket := range slices.Concat(match.Teams...) {
+			ids = append(ids, string(ticket.ID()))
+		}
+	}
+	return ids
+}
+
+func completeMatches(matches []matchmaking.Match, waiting []string) []matchmaking.Match {
+	isWaiting := make(map[string]bool, len(waiting))
+	for _, id := range waiting {
+		isWaiting[id] = true
+	}
+	return slices.DeleteFunc(slices.Clone(matches), func(match matchmaking.Match) bool {
+		return slices.ContainsFunc(slices.Concat(match.Teams...), func(ticket *matchmaking.Ticket) bool {
+			return !isWaiting[string(ticket.ID())]
+		})
+	})
+}
+
+func insertMatches(ctx context.Context, queries *db.Queries, queue matchmaking.QueueName, matches []matchmaking.Match, now time.Time) error {
+	rows := db.InsertMatchesParams{Queue: string(queue), FormedAt: now}
+	var assigned db.AssignTicketsParams
+	for _, match := range matches {
+		id := rand.Text()
+		rows.Ids = append(rows.Ids, id)
+		var team int16
+		for _, tickets := range match.Teams {
+			for _, ticket := range tickets {
+				assigned.Ids = append(assigned.Ids, string(ticket.ID()))
+				assigned.MatchIds = append(assigned.MatchIds, id)
+				assigned.Teams = append(assigned.Teams, team)
+			}
+			team++
+		}
+	}
+
+	if err := queries.InsertMatches(ctx, rows); err != nil {
+		return fmt.Errorf("insert matches: %w", err)
+	}
+	if err := queries.AssignTickets(ctx, assigned); err != nil {
+		return fmt.Errorf("assign tickets: %w", err)
+	}
+	if err := queries.DeleteWaitingPlayers(ctx, assigned.Ids); err != nil {
+		return fmt.Errorf("delete waiting players: %w", err)
+	}
+	return nil
+}
+
+func toTicket(row db.Ticket) (*matchmaking.Ticket, error) {
+	var signals map[matchmaking.Signal]float64
+	if err := json.Unmarshal(row.Signals, &signals); err != nil {
+		return nil, fmt.Errorf("read signals: %w", err)
+	}
+	return matchmaking.RestoreTicket(matchmaking.TicketRecord{
+		ID:        matchmaking.TicketID(row.ID),
+		Queue:     matchmaking.QueueName(row.Queue),
+		Players:   toPlayers(row.PlayerIds),
+		Signals:   signals,
+		Status:    toStatus(row),
+		CreatedAt: row.CreatedAt,
+		ExpiresAt: row.ExpiresAt,
+	}), nil
+}
+
+func toStatus(row db.Ticket) matchmaking.Status {
+	switch {
+	case row.MatchID != nil:
+		return matchmaking.StatusMatched
+	case row.Cancelled:
+		return matchmaking.StatusCancelled
+	default:
+		return matchmaking.StatusWaiting
+	}
+}
+
+func toPlayers(ids []string) []matchmaking.PlayerID {
+	players := make([]matchmaking.PlayerID, len(ids))
+	for i, id := range ids {
+		players[i] = matchmaking.PlayerID(id)
+	}
+	return players
+}
+
+func fromPlayers(players []matchmaking.PlayerID) []string {
+	ids := make([]string, len(players))
+	for i, player := range players {
+		ids[i] = string(player)
+	}
+	return ids
+}
+
+func ticketError(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return matchmaking.ErrTicketNotFound
+	}
+	return err
+}
