@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -17,16 +16,11 @@ import (
 	"github.com/lisboon/lexy/internal/inventory/application"
 	inventorypostgres "github.com/lisboon/lexy/internal/inventory/postgres"
 	"github.com/lisboon/lexy/internal/inventory/rpc"
+	"github.com/lisboon/lexy/internal/platform/httpserver"
 	"github.com/lisboon/lexy/internal/platform/postgres"
 )
 
-const (
-	readHeaderTimeout = 5 * time.Second
-	readTimeout       = 10 * time.Second
-	writeTimeout      = 20 * time.Second
-	idleTimeout       = 2 * time.Minute
-	shutdownTimeout   = 20 * time.Second
-)
+const writeTimeout = 20 * time.Second
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -54,47 +48,12 @@ func run(logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
-	mux := http.NewServeMux()
 	repository := inventorypostgres.NewRepository(pool)
 	handler := rpc.NewHandler(
 		application.NewApplyTransactionsHandler(repository),
 		application.NewGetInventoryHandler(repository),
 		logger,
 	)
-	mux.Handle("/", tokens.Require(logger, handler))
-	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
-
-	return serve(ctx, logger, newServer(cmp.Or(os.Getenv("LEXY_ADDRESS"), ":8080"), mux))
-}
-
-func newServer(address string, handler http.Handler) *http.Server {
-	protocols := new(http.Protocols)
-	protocols.SetHTTP1(true)
-	protocols.SetUnencryptedHTTP2(true)
-	return &http.Server{
-		Addr:              address,
-		Handler:           handler,
-		Protocols:         protocols,
-		ReadHeaderTimeout: readHeaderTimeout,
-		ReadTimeout:       readTimeout,
-		WriteTimeout:      writeTimeout,
-		IdleTimeout:       idleTimeout,
-	}
-}
-
-func serve(ctx context.Context, logger *slog.Logger, server *http.Server) error {
-	failed := make(chan error, 1)
-	go func() { failed <- server.ListenAndServe() }()
-	logger.Info("inventory started", "address", server.Addr)
-
-	select {
-	case err := <-failed:
-		return fmt.Errorf("listen: %w", err)
-	case <-ctx.Done():
-	}
-
-	logger.Info("inventory stopping")
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
-	defer cancel()
-	return server.Shutdown(shutdownCtx)
+	server := httpserver.New(cmp.Or(os.Getenv("LEXY_ADDRESS"), ":8080"), writeTimeout, tokens.Require(logger, handler))
+	return httpserver.Serve(ctx, logger, server)
 }

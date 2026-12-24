@@ -1,0 +1,9 @@
+queue: duel
+teams: 2
+teamSize: 1
+patience: 10s
+ticketLifetime: 2m
+goals:
+  - signal: skill
+    measure: spread
+    ideal: 100

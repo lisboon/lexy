@@ -29,6 +29,9 @@ type fakeTickets struct {
 	matchErr error
 	created  *matchmaking.Ticket
 	saved    []matchmaking.Match
+	settled  []matchmaking.TicketID
+	checkErr error
+	asked    []matchmaking.TicketID
 	ctxErr   error
 }
 
@@ -51,6 +54,11 @@ func (f *fakeTickets) FindTicket(context.Context, matchmaking.TicketID) (*matchm
 
 func (f *fakeTickets) FindMatch(context.Context, matchmaking.TicketID) (application.Match, error) {
 	return application.Match{ID: "match"}, f.matchErr
+}
+
+func (f *fakeTickets) ListSettledTickets(_ context.Context, ids []matchmaking.TicketID, _ time.Time) ([]matchmaking.TicketID, error) {
+	f.asked = ids
+	return f.settled, f.checkErr
 }
 
 func (f *fakeTickets) LeaseQueue(context.Context, matchmaking.QueueName) (bool, error) {
@@ -172,7 +180,7 @@ func TestGetTicket(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			progress, err := application.NewGetTicketHandler(&test.tickets, now).Handle(t.Context(), test.id)
+			progress, err := application.NewGetTicketHandler(&test.tickets, application.NewTicketWatcher(&test.tickets, now), now).Handle(t.Context(), test.id, 0)
 
 			if !errors.Is(err, test.want) || progress.Status != test.status || progress.Match.ID != test.match {
 				t.Fatalf("progress = %+v, err = %v, want status %v, match %q and err %v", progress, err, test.status, test.match, test.want)

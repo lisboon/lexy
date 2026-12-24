@@ -22,6 +22,7 @@ One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is n
 | [0014](0014-declare-matchmaking-goals.md) | Declare matchmaking goals | Accepted |
 | [0015](0015-simulate-matchmaking-with-the-production-code.md) | Simulate matchmaking with the production code | Accepted |
 | [0016](0016-lease-each-matchmaking-queue.md) | Lease each matchmaking queue to one instance | Accepted |
+| [0017](0017-wait-for-a-match-in-the-request.md) | Wait for a match in the request | Accepted |
 
 ## Template
 

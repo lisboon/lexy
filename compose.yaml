@@ -30,8 +30,36 @@ services:
       postgres:
         condition: service_healthy
 
+  create-matchmaking-database:
+    image: postgres:18-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: lexy
+      PGPASSWORD: lexy
+      PGDATABASE: inventory
+    command: ["sh", "-c", "psql --list --tuples-only | grep -qw matchmaking || createdb matchmaking"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  migrate-matchmaking:
+    image: arigaio/atlas:1.4.8-community
+    command:
+      - migrate
+      - apply
+      - --dir=file:///migrations
+      - --url=postgres://lexy:lexy@postgres:5432/matchmaking?sslmode=disable
+    volumes:
+      - ./internal/matchmaking/postgres/migrations:/migrations:ro
+    depends_on:
+      create-matchmaking-database:
+        condition: service_completed_successfully
+
   inventory:
-    build: .
+    build:
+      context: .
+      args:
+        SERVICE: inventory
     environment:
       LEXY_DATABASE_URL: postgres://lexy:lexy@postgres:5432/inventory?sslmode=disable
       LEXY_SERVICE_TOKENS: local-development-token-never-use-it-elsewhere
@@ -39,6 +67,23 @@ services:
       - "127.0.0.1:${LEXY_INVENTORY_PORT:-8080}:8080"
     depends_on:
       migrate:
+        condition: service_completed_successfully
+
+  matchmaking:
+    build:
+      context: .
+      args:
+        SERVICE: matchmaking
+    environment:
+      LEXY_DATABASE_URL: postgres://lexy:lexy@postgres:5432/matchmaking?sslmode=disable
+      LEXY_SERVICE_TOKENS: local-development-token-never-use-it-elsewhere
+      LEXY_QUEUE_FILES: /queues/duel.yaml,/queues/ranked.yaml,/queues/raid.yaml
+    volumes:
+      - ./examples/matchmaking:/queues:ro
+    ports:
+      - "127.0.0.1:${LEXY_MATCHMAKING_PORT:-8081}:8080"
+    depends_on:
+      migrate-matchmaking:
         condition: service_completed_successfully
 
 volumes:

@@ -52,6 +52,9 @@ linters:
       - path: internal/matchmaking/simulation/
         linters: [gosec]
         text: G404
+      - path: cmd/matchmaking/queues.go
+        linters: [gosec]
+        text: G304|G703
 
 formatters:
   enable:

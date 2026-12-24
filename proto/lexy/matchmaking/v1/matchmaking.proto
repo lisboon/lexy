@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package lexy.matchmaking.v1;
+
+service MatchmakingService {
+  rpc CreateTicket(CreateTicketRequest) returns (CreateTicketResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  rpc GetTicket(GetTicketRequest) returns (GetTicketResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc CancelTicket(CancelTicketRequest) returns (CancelTicketResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+message CreateTicketRequest {
+  string ticket_id = 1;
+  string queue = 2;
+  repeated string player_ids = 3;
+  map<string, double> signals = 4;
+}
+
+message CreateTicketResponse {}
+
+message GetTicketRequest {
+  string ticket_id = 1;
+  int32 wait_seconds = 2;
+}
+
+message GetTicketResponse {
+  TicketStatus status = 1;
+  Match match = 2;
+}
+
+enum TicketStatus {
+  TICKET_STATUS_UNSPECIFIED = 0;
+  TICKET_STATUS_WAITING = 1;
+  TICKET_STATUS_MATCHED = 2;
+  TICKET_STATUS_CANCELLED = 3;
+  TICKET_STATUS_EXPIRED = 4;
+}
+
+message Match {
+  string match_id = 1;
+  repeated Team teams = 2;
+}
+
+message Team {
+  repeated string player_ids = 1;
+}
+
+message CancelTicketRequest {
+  string ticket_id = 1;
+}
+
+message CancelTicketResponse {}

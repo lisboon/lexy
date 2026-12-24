@@ -106,17 +106,18 @@ It returns up to 1,000 items. When there are more, send the `nextPageToken` of t
 
 | Command                        | Effect                                                              |
 | ------------------------------ | ------------------------------------------------------------------- |
-| `docker compose up -d`         | Starts PostgreSQL, applies the migrations and starts the inventory  |
+| `docker compose up -d`         | Starts PostgreSQL, applies the migrations and starts the services   |
 | `docker compose up -d --build` | The same, after a code change                                       |
 | `docker compose down`          | Stops everything and keeps the data                                 |
 | `docker compose down -v`       | Stops everything and deletes the data                               |
 
-| Port                | Service    | Change it with        |
-| ------------------- | ---------- | --------------------- |
-| `127.0.0.1:8080`    | Inventory  | `LEXY_INVENTORY_PORT` |
-| `127.0.0.1:5433`    | PostgreSQL | `LEXY_POSTGRES_PORT`  |
+| Port                | Service     | Change it with          |
+| ------------------- | ----------- | ----------------------- |
+| `127.0.0.1:8080`    | Inventory   | `LEXY_INVENTORY_PORT`   |
+| `127.0.0.1:8081`    | Matchmaking | `LEXY_MATCHMAKING_PORT` |
+| `127.0.0.1:5433`    | PostgreSQL  | `LEXY_POSTGRES_PORT`    |
 
-The database is `inventory`, with `lexy` as user and password. These credentials and the token above are for local development only.
+Each service has its own database, `inventory` and `matchmaking`, with `lexy` as user and password. These credentials and the token above are for local development only.
 
 ### Configuration
 
@@ -124,6 +125,7 @@ The database is `inventory`, with `lexy` as user and password. These credentials
 | --------------------- | --------------------------------------------------------------------------------------- |
 | `LEXY_DATABASE_URL`   | PostgreSQL connection string. Required. `pool_max_conns` sets the size of the pool      |
 | `LEXY_SERVICE_TOKENS` | Tokens accepted from game servers, separated by commas, 32 characters or more. Required |
+| `LEXY_QUEUE_FILES`    | Files of the matchmaking queues, separated by commas. Required by matchmaking           |
 | `LEXY_ADDRESS`        | Address to listen on. Default `:8080`                                                   |
 
 `GET /healthz` answers 200 while the service accepts requests. It does not check the database, so a database failure does not restart every instance.
@@ -132,7 +134,36 @@ The database is `inventory`, with `lexy` as user and password. These credentials
 
 ## Try a Matchmaking Queue
 
-The studio describes a good match with goals, and the simulator shows if they can be met before any player waits. It runs the same code as the queue will. Requires [Go](https://go.dev/dl/) 1.27.5.
+The backend of the studio sends a ticket for each group of players, with an id of its choice:
+
+```bash
+curl http://localhost:8081/lexy.matchmaking.v1.MatchmakingService/CreateTicket \
+  -H "Authorization: Bearer local-development-token-never-use-it-elsewhere" \
+  -H "Content-Type: application/json" \
+  -d '{"ticketId":"ticket-1","queue":"duel","playerIds":["player-1"],"signals":{"skill":1500}}'
+```
+
+Send another one, with `ticket-2`, `player-2` and a skill of 1550. Then follow the first:
+
+```bash
+curl http://localhost:8081/lexy.matchmaking.v1.MatchmakingService/GetTicket \
+  -H "Authorization: Bearer local-development-token-never-use-it-elsewhere" \
+  -H "Content-Type: application/json" \
+  -d '{"ticketId":"ticket-1","waitSeconds":30}'
+```
+
+```json
+{"status":"TICKET_STATUS_MATCHED","match":{"matchId":"VI6ITFQFYSI5SKZBAFCPGVBJE3","teams":[{"playerIds":["player-1"]},{"playerIds":["player-2"]}]}}
+```
+
+* `GetTicket` answers as soon as the ticket leaves the queue, or after `waitSeconds`, up to 30. While the status is `TICKET_STATUS_WAITING`, call it again.
+* `CancelTicket` takes a `ticketId` and leaves the queue. It fails once there is a match.
+* Sending the same ticket again is safe. A player waits in one ticket at a time.
+* A match has no game server yet. Agones is the next step.
+
+### Choose the Goals
+
+The studio describes a good match with goals, and the simulator shows if they can be met before any player waits. It runs the same code as the queue. Requires [Go](https://go.dev/dl/) 1.27.5.
 
 ```bash
 go run ./cmd/simulator examples/matchmaking/ranked.yaml examples/matchmaking/players.yaml
