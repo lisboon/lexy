@@ -31,6 +31,12 @@ SELECT *
 FROM tickets
 WHERE id = @id;
 
+-- name: ListSettledTickets :many
+SELECT id
+FROM tickets
+WHERE id = ANY (@ids::text[])
+  AND (match_id IS NOT NULL OR cancelled OR expires_at <= @now);
+
 -- name: LockTicket :one
 SELECT *
 FROM tickets

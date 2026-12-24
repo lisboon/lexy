@@ -197,6 +197,38 @@ func (q *Queries) ListMatchPlayers(ctx context.Context, ticketID string) ([]List
 	return items, nil
 }
 
+const listSettledTickets = `-- name: ListSettledTickets :many
+SELECT id
+FROM tickets
+WHERE id = ANY ($1::text[])
+  AND (match_id IS NOT NULL OR cancelled OR expires_at <= $2)
+`
+
+type ListSettledTicketsParams struct {
+	Ids []string
+	Now time.Time
+}
+
+func (q *Queries) ListSettledTickets(ctx context.Context, arg ListSettledTicketsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listSettledTickets, arg.Ids, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWaitingTickets = `-- name: ListWaitingTickets :many
 SELECT id, queue, player_ids, signals, created_at, expires_at, cancelled, match_id, team
 FROM tickets

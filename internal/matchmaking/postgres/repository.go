@@ -91,6 +91,23 @@ func (r *Repository) FindMatch(ctx context.Context, id matchmaking.TicketID) (ap
 	return match, nil
 }
 
+func (r *Repository) ListSettledTickets(ctx context.Context, ids []matchmaking.TicketID, now time.Time) ([]matchmaking.TicketID, error) {
+	followed := make([]string, len(ids))
+	for i, id := range ids {
+		followed[i] = string(id)
+	}
+	rows, err := db.New(r.pool).ListSettledTickets(ctx, db.ListSettledTicketsParams{Ids: followed, Now: now})
+	if err != nil {
+		return nil, err
+	}
+
+	settled := make([]matchmaking.TicketID, len(rows))
+	for i, id := range rows {
+		settled[i] = matchmaking.TicketID(id)
+	}
+	return settled, nil
+}
+
 func (r *Repository) LeaseQueue(ctx context.Context, queue matchmaking.QueueName) (bool, error) {
 	leased, err := db.New(r.pool).LeaseQueue(ctx, db.LeaseQueueParams{Queue: string(queue), Owner: r.owner})
 	return leased == 1, err
