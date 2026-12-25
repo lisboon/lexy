@@ -19,8 +19,9 @@ type TicketReader interface {
 }
 
 type Match struct {
-	ID    matchmaking.MatchID
-	Teams [][]matchmaking.PlayerID
+	ID     matchmaking.MatchID
+	Region matchmaking.Region
+	Teams  [][]matchmaking.PlayerID
 }
 
 type TicketProgress struct {

@@ -18,4 +18,5 @@ type Ticket struct {
 	Cancelled bool
 	MatchID   *string
 	Team      *int16
+	Latencies []byte
 }

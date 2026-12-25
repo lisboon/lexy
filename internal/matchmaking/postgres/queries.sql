@@ -1,6 +1,6 @@
 -- name: InsertTicket :execrows
-INSERT INTO tickets (id, queue, player_ids, signals, created_at, expires_at)
-VALUES (@id, @queue, @player_ids, @signals, @created_at, @expires_at)
+INSERT INTO tickets (id, queue, player_ids, signals, latencies, created_at, expires_at)
+VALUES (@id, @queue, @player_ids, @signals, @latencies, @created_at, @expires_at)
 ON CONFLICT (id) DO NOTHING;
 
 -- name: ReleaseExpiredPlayers :exec
@@ -58,9 +58,10 @@ WHERE queue = @queue
 ORDER BY created_at;
 
 -- name: ListMatchPlayers :many
-SELECT mates.match_id::text AS match_id, mates.team::smallint AS team, mates.player_ids
+SELECT matches.id AS match_id, matches.region, mates.team::smallint AS team, mates.player_ids
 FROM tickets
-JOIN tickets AS mates ON mates.match_id = tickets.match_id
+JOIN matches ON matches.id = tickets.match_id
+JOIN tickets AS mates ON mates.match_id = matches.id
 WHERE tickets.id = @ticket_id
 ORDER BY mates.team, mates.created_at, mates.id;
 
@@ -84,8 +85,8 @@ ORDER BY waiting_players.player_id
 FOR UPDATE SKIP LOCKED;
 
 -- name: InsertMatches :exec
-INSERT INTO matches (id, queue, formed_at)
-SELECT unnest(@ids::text[]), @queue, @formed_at;
+INSERT INTO matches (id, queue, region, formed_at)
+SELECT unnest(@ids::text[]), @queue, unnest(@regions::text[]), @formed_at;
 
 -- name: AssignTickets :exec
 UPDATE tickets
