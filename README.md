@@ -160,7 +160,7 @@ curl http://localhost:8081/lexy.matchmaking.v1.MatchmakingService/GetTicket \
 
 * `GetTicket` answers as soon as the ticket leaves the queue, or after `waitSeconds`, up to 30. While the status is `TICKET_STATUS_WAITING`, call it again.
 * `CancelTicket` takes a `ticketId` and leaves the queue. It fails once there is a match.
-* Sending the same ticket again is safe. A player waits in one ticket at a time.
+* Sending the same ticket again, with the same signals and latencies, is safe. A player waits in one ticket at a time.
 * Use a new `ticketId` each time a group enters a queue. An id that was cancelled or expired is refused, and one that has a match keeps that match.
 * A new goal does not apply to groups that already wait: without its signal, they stay until their tickets expire. Add it to an empty queue, or create a queue with another name.
 * A match has no game server yet. Agones is the next step.
@@ -234,6 +234,7 @@ The game measures the latency to each region, in milliseconds, and the ticket ca
 * For friends, send the highest latency of the group to each region.
 * Regions that the queue does not have are ignored. A ticket without any region of the queue is refused.
 * Start with few regions: each one divides the players.
+* To add the first regions, stop every instance before you start one with the new file. An instance with the old file forms matches at any distance and without a `region`.
 * When a region is removed, or the first ones are added, the groups that wait without another region stay until their tickets expire.
 
 ---
