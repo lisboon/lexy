@@ -27,6 +27,12 @@ type Players struct {
 	Arrivals   Arrivals
 	GroupSizes Weights[int]
 	Signals    map[matchmaking.Signal]Distribution
+	Locations  map[string]Location
+}
+
+type Location struct {
+	Weight    float64
+	Latencies map[matchmaking.Region]int
 }
 
 type Arrivals struct {
@@ -49,7 +55,7 @@ type Uniform struct {
 	Max float64
 }
 
-type Weights[V int | float64] map[V]float64
+type Weights[V int | float64 | string] map[V]float64
 
 func (p Players) validate() error {
 	if err := errors.Join(p.Arrivals.validate(), p.GroupSizes.validate()); err != nil {
@@ -60,7 +66,18 @@ func (p Players) validate() error {
 			return err
 		}
 	}
-	return nil
+	if len(p.Locations) == 0 {
+		return nil
+	}
+	return p.locationWeights().validate()
+}
+
+func (p Players) locationWeights() Weights[string] {
+	weights := make(Weights[string], len(p.Locations))
+	for name, location := range p.Locations {
+		weights[name] = location.Weight
+	}
+	return weights
 }
 
 func (p Players) signalNames() []matchmaking.Signal {

@@ -16,9 +16,9 @@ import (
 func writeReport(output io.Writer, configured matchmaking.Rules, all []*scenario) error {
 	rows := []string{fmt.Sprintf("Queue %s, one simulated day", configured.Name), ""}
 	if report := all[0].report; report != nil {
-		rows = slices.Concat(rows, goalRows(configured.Goals, report), groupRows(report))
+		rows = slices.Concat(rows, goalRows(configured.Goals, report), regionRows(configured.Regions, report), groupRows(report))
 	}
-	rows = append(rows, scenarioRows(all)...)
+	rows = append(rows, scenarioRows(configured.Regions, all)...)
 
 	table := tabwriter.NewWriter(output, 0, 0, 3, ' ', 0)
 	_, err := io.WriteString(table, strings.Join(rows, "\n")+"\n")
@@ -34,6 +34,17 @@ func goalRows(goals []matchmaking.Goal, report *simulation.Report) []string {
 	return append(rows, "")
 }
 
+func regionRows(regions matchmaking.Regions, report *simulation.Report) []string {
+	if len(regions.Names) == 0 {
+		return nil
+	}
+	rows := []string{"REGION\tMATCHES\tMEDIAN LATENCY\t95% UP TO\tMEDIAN GAP IN A MATCH\t95% UP TO"}
+	for _, region := range regions.Names {
+		rows = append(rows, fmt.Sprintf("%s\t%s", region, latencyCells(report.Latency(region))))
+	}
+	return append(rows, fmt.Sprintf("Any\t%s", latencyCells(report.Latency(regions.Names...))), "")
+}
+
 func groupRows(report *simulation.Report) []string {
 	rows := []string{"GROUP OF\tPLAYERS\tAVERAGE WAIT\t95% WAIT UP TO\tNEVER MATCHED"}
 	for _, size := range report.GroupSizes() {
@@ -44,8 +55,8 @@ func groupRows(report *simulation.Report) []string {
 	return append(rows, fmt.Sprintf("Any\t%d\t%s", everyone.Players, waitCells(everyone)), "")
 }
 
-func scenarioRows(all []*scenario) []string {
-	rows := []string{"WHAT IF\tMATCHES WITH EVERY IDEAL\tAVERAGE WAIT\t95% WAIT UP TO\tNEVER MATCHED"}
+func scenarioRows(regions matchmaking.Regions, all []*scenario) []string {
+	rows := []string{"WHAT IF\tMATCHES WITH EVERY IDEAL\tAVERAGE WAIT\t95% WAIT UP TO\tNEVER MATCHED\t95% LATENCY UP TO"}
 	for _, scenario := range all {
 		if scenario.report == nil {
 			rows = append(rows, scenario.name+"\tnot finished in time")
@@ -53,9 +64,21 @@ func scenarioRows(all []*scenario) []string {
 		}
 		report := scenario.report
 		ideal := percent(report.IdealMatches, report.Matches)
-		rows = append(rows, fmt.Sprintf("%s\t%s\t%s", scenario.name, ideal, waitCells(report.Wait(report.GroupSizes()...))))
+		wait := waitCells(report.Wait(report.GroupSizes()...))
+		latency := "-"
+		if reached := report.Latency(regions.Names...); reached.Matches > 0 {
+			latency = fmt.Sprintf("%d ms", reached.Highest)
+		}
+		rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s", scenario.name, ideal, wait, latency))
 	}
 	return rows
+}
+
+func latencyCells(latency simulation.Latency) string {
+	if latency.Matches == 0 {
+		return "0\t-\t-\t-\t-"
+	}
+	return fmt.Sprintf("%d\t%d ms\t%d ms\t%d ms\t%d ms", latency.Matches, latency.Median, latency.Highest, latency.MedianGap, latency.HighestGap)
 }
 
 func waitCells(wait simulation.Wait) string {

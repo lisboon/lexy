@@ -5,3 +5,9 @@ signals:
     normal: {average: 1500, deviation: 350}
   playstyle:
     uniform: {min: 0, max: 1}
+locations:
+  brazil: {weight: 25, latencies: {sa-east: 25, us-east: 130, eu-central: 215}}
+  chile: {weight: 5, latencies: {sa-east: 60, us-east: 155, eu-central: 225}}
+  mexico: {weight: 10, latencies: {sa-east: 170, us-east: 90, eu-central: 160}}
+  united states: {weight: 30, latencies: {sa-east: 145, us-east: 40, eu-central: 120}}
+  germany: {weight: 30, latencies: {sa-east: 210, us-east: 110, eu-central: 25}}
