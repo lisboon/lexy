@@ -66,10 +66,7 @@ func (q Queue) regionsOf(ticket *Ticket, now time.Time) []Region {
 	slices.SortStableFunc(regions, func(a, b Region) int {
 		return cmp.Compare(ticket.latencies[a], ticket.latencies[b])
 	})
-	for i, region := range regions {
-		if i > 0 && ticket.latencies[region] > accepted {
-			return regions[:i]
-		}
-	}
-	return regions
+	return slices.DeleteFunc(regions, func(region Region) bool {
+		return ticket.latencies[region] > max(accepted, ticket.latencies[regions[0]])
+	})
 }
