@@ -23,6 +23,8 @@ type fakeTickets struct {
 	ticket   *matchmaking.Ticket
 	waiting  []*matchmaking.Ticket
 	leased   bool
+	full     []matchmaking.Region
+	fullErr  error
 	err      error
 	leaseErr error
 	saveErr  error
@@ -69,7 +71,11 @@ func (f *fakeTickets) ListWaitingTickets(context.Context, matchmaking.QueueName,
 	return f.waiting, f.err
 }
 
-func (f *fakeTickets) SaveMatches(_ context.Context, _ matchmaking.QueueName, matches []matchmaking.Match, _ time.Time) (int, error) {
+func (f *fakeTickets) ListFullRegions(context.Context, string, time.Time) ([]matchmaking.Region, error) {
+	return f.full, f.fullErr
+}
+
+func (f *fakeTickets) SaveMatches(_ context.Context, _ matchmaking.Queue, matches []matchmaking.Match, _ time.Time) (int, error) {
 	f.saved = matches
 	return len(matches), f.saveErr
 }
@@ -177,6 +183,7 @@ func TestGetTicket(t *testing.T) {
 		"matched":          {"1", fakeTickets{ticket: matchmaking.RestoreTicket(matched)}, matchmaking.StatusMatched, "match", nil},
 		"invalid id":       {"", fakeTickets{}, 0, "", matchmaking.ErrInvalidTicketID},
 		"unknown ticket":   {"1", fakeTickets{err: matchmaking.ErrTicketNotFound}, 0, "", matchmaking.ErrTicketNotFound},
+		"no server yet":    {"1", fakeTickets{ticket: matchmaking.RestoreTicket(matched), matchErr: application.ErrMatchNotReady}, matchmaking.StatusWaiting, "", nil},
 		"match not loaded": {"1", fakeTickets{ticket: matchmaking.RestoreTicket(matched), matchErr: errDatabase}, 0, "", errDatabase},
 	}
 	for name, test := range tests {
@@ -201,6 +208,8 @@ func TestFormMatches(t *testing.T) {
 		"one player":                {fakeTickets{leased: true}, 1, 0, nil},
 		"queue of another instance": {fakeTickets{}, 2, 0, nil},
 		"lease failure":             {fakeTickets{leaseErr: errDatabase}, 2, 0, errDatabase},
+		"no server is free":         {fakeTickets{leased: true, full: []matchmaking.Region{""}}, 2, 0, nil},
+		"full regions failure":      {fakeTickets{leased: true, fullErr: errDatabase}, 2, 0, errDatabase},
 		"list failure":              {fakeTickets{leased: true, err: errDatabase}, 2, 0, errDatabase},
 		"save failure":              {fakeTickets{leased: true, saveErr: errDatabase}, 2, 0, errDatabase},
 	}
