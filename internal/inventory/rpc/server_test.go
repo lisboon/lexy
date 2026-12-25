@@ -281,11 +281,12 @@ func TestGetInventoryLogsOnlyRealFailures(t *testing.T) {
 	tests := map[string]struct {
 		patience time.Duration
 		leaves   bool
-		want     bool
+		logged   bool
+		status   int
 	}{
-		"database failure":         {time.Minute, false, true},
-		"caller is gone":           {time.Minute, true, false},
-		"caller waited too little": {time.Millisecond, false, false},
+		"database failure":         {time.Minute, false, true, http.StatusServiceUnavailable},
+		"caller is gone":           {time.Minute, true, false, 499},
+		"caller waited too little": {time.Millisecond, false, false, http.StatusGatewayTimeout},
 	}
 	for name, test := range tests {
 		synctest.Test(t, func(t *testing.T) {
@@ -304,10 +305,12 @@ func TestGetInventoryLogsOnlyRealFailures(t *testing.T) {
 				inventoryv1connect.InventoryServiceGetInventoryProcedure, strings.NewReader(`{"playerId":"a"}`))
 			request.Header.Set("Content-Type", "application/json")
 
-			handler.ServeHTTP(httptest.NewRecorder(), request)
+			response := httptest.NewRecorder()
 
-			if got := strings.Contains(logs.String(), "level=ERROR"); got != test.want {
-				t.Errorf("%s: logged an error = %v, want %v: %s", name, got, test.want, logs.String())
+			handler.ServeHTTP(response, request)
+
+			if logged := strings.Contains(logs.String(), "level=ERROR"); logged != test.logged || response.Code != test.status {
+				t.Errorf("%s: logged an error = %v, status %d, want %v, %d: %s", name, logged, response.Code, test.logged, test.status, logs.String())
 			}
 		})
 	}

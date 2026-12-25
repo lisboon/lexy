@@ -170,13 +170,14 @@ func TestOnlyFailuresOfTheServiceAreLogged(t *testing.T) {
 		procedure string
 		patience  time.Duration
 		leaves    bool
-		want      bool
+		logged    bool
+		status    int
 	}{
-		"read fails":                              {get, time.Minute, false, true},
-		"read of a caller that is gone":           {get, time.Minute, true, false},
-		"read of a caller that waited too little": {get, time.Millisecond, false, false},
-		"creation of a caller that is gone":       {create, time.Minute, true, true},
-		"cancellation of a caller that is gone":   {cancel, time.Minute, true, true},
+		"read fails":                              {get, time.Minute, false, true, http.StatusServiceUnavailable},
+		"read of a caller that is gone":           {get, time.Minute, true, false, 499},
+		"read of a caller that waited too little": {get, time.Millisecond, false, false, http.StatusGatewayTimeout},
+		"creation of a caller that is gone":       {create, time.Minute, true, true, http.StatusServiceUnavailable},
+		"cancellation of a caller that is gone":   {cancel, time.Minute, true, true, http.StatusServiceUnavailable},
 	}
 	for name, test := range tests {
 		synctest.Test(t, func(t *testing.T) {
@@ -194,10 +195,12 @@ func TestOnlyFailuresOfTheServiceAreLogged(t *testing.T) {
 			request := httptest.NewRequestWithContext(ctx, http.MethodPost, test.procedure, strings.NewReader(body))
 			request.Header.Set("Content-Type", "application/json")
 
-			handler.ServeHTTP(httptest.NewRecorder(), request)
+			response := httptest.NewRecorder()
 
-			if got := strings.Contains(logs.String(), "level=ERROR"); got != test.want {
-				t.Errorf("%s: logged an error = %v, want %v: %s", name, got, test.want, logs.String())
+			handler.ServeHTTP(response, request)
+
+			if logged := strings.Contains(logs.String(), "level=ERROR"); logged != test.logged || response.Code != test.status {
+				t.Errorf("%s: logged an error = %v, status %d, want %v, %d: %s", name, logged, response.Code, test.logged, test.status, logs.String())
 			}
 		})
 	}
