@@ -20,6 +20,8 @@ type queueFile struct {
 	TicketLifetime time.Duration `yaml:"ticketLifetime"`
 	Goals          []goalField   `yaml:"goals"`
 	Regions        regionsField  `yaml:"regions"`
+	Fleet          string        `yaml:"fleet"`
+	MaxDuration    time.Duration `yaml:"maxDuration"`
 }
 
 type regionsField struct {
@@ -55,6 +57,8 @@ func ParseRules(data []byte) (matchmaking.Rules, error) {
 		Patience:       file.Patience,
 		TicketLifetime: file.TicketLifetime,
 		Regions:        matchmaking.Regions(file.Regions),
+		Fleet:          file.Fleet,
+		MaxDuration:    file.MaxDuration,
 	}
 	for i, field := range file.Goals {
 		goal, err := field.goal()

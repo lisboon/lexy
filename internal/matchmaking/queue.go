@@ -2,6 +2,7 @@ package matchmaking
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"time"
 )
@@ -11,7 +12,12 @@ const (
 	maxTeamSize       = 50
 	minTicketLifetime = time.Second
 	maxTicketLifetime = time.Hour
+	maxFleetName      = 63
+	minMatchDuration  = time.Minute
+	maxMatchDuration  = 24 * time.Hour
 )
+
+var fleetName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 
 type Range struct {
 	Min int
@@ -26,6 +32,8 @@ type Rules struct {
 	TicketLifetime time.Duration
 	Goals          []Goal
 	Regions        Regions
+	Fleet          string
+	MaxDuration    time.Duration
 }
 
 type Queue struct {
@@ -38,6 +46,9 @@ type Queue struct {
 	spreads        []Goal
 	balances       []Goal
 	regions        Regions
+	full           []Region
+	fleet          string
+	maxDuration    time.Duration
 }
 
 func NewQueue(rules Rules) (Queue, error) {
@@ -51,6 +62,8 @@ func NewQueue(rules Rules) (Queue, error) {
 		patience:       rules.Patience,
 		ticketLifetime: rules.TicketLifetime,
 		regions:        rules.Regions,
+		fleet:          rules.Fleet,
+		maxDuration:    rules.MaxDuration,
 	}
 	queue.regions.Names = slices.Clone(rules.Regions.Names)
 	for i, goal := range rules.Goals {
@@ -91,11 +104,22 @@ func (r Rules) validate() error {
 	if !r.Regions.isValid() {
 		return ErrInvalidRegions
 	}
+	if !r.hasValidFleet() {
+		return ErrInvalidFleet
+	}
 	return nil
 }
 
 func (q Queue) Name() QueueName {
 	return q.name
+}
+
+func (q Queue) Fleet() string {
+	return q.fleet
+}
+
+func (q Queue) MaxDuration() time.Duration {
+	return q.maxDuration
 }
 
 func (q Queue) NewTicket(request TicketRequest, now time.Time) (*Ticket, error) {
@@ -139,6 +163,14 @@ func (q Queue) NewTicket(request TicketRequest, now time.Time) (*Ticket, error) 
 		createdAt: now,
 		expiresAt: now.Add(q.ticketLifetime),
 	}, nil
+}
+
+func (r Rules) hasValidFleet() bool {
+	if r.Fleet == "" {
+		return r.MaxDuration == 0
+	}
+	return len(r.Fleet) <= maxFleetName && fleetName.MatchString(r.Fleet) &&
+		r.MaxDuration >= minMatchDuration && r.MaxDuration <= maxMatchDuration
 }
 
 func (r Range) isWithin(limit int) bool {
