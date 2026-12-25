@@ -12,7 +12,8 @@ const looksPerPlayer = 20
 type Team []*Ticket
 
 type Match struct {
-	Teams []Team
+	Region Region
+	Teams  []Team
 }
 
 type candidate struct {
@@ -22,39 +23,45 @@ type candidate struct {
 
 func (q Queue) FormMatches(tickets []*Ticket, now time.Time) []Match {
 	waiting := q.waiting(tickets, now)
-	lines := q.lines(waiting)
+	lobby := q.lobby(waiting, now)
 	full := Range{Min: q.teamSize.Max, Max: q.teamSize.Max}
-	matches := q.formAll(waiting, lines, now, q.teams.Max, full)
+	matches := q.formAll(waiting, lobby, now, q.teams.Max, full)
 	if q.teams.Min == q.teams.Max && q.teamSize.Min == q.teamSize.Max {
 		return matches
 	}
 	overdue := slices.DeleteFunc(waiting, func(ticket *Ticket) bool {
 		return !q.isOverdue(ticket, now)
 	})
-	return append(matches, q.formAll(overdue, lines, now, q.teams.Min, q.teamSize)...)
+	return append(matches, q.formAll(overdue, lobby, now, q.teams.Min, q.teamSize)...)
 }
 
-func (q Queue) formAll(waiting []*Ticket, lines []*line, now time.Time, minTeams int, teamSize Range) []Match {
+func (q Queue) formAll(waiting []*Ticket, lobby *lobby, now time.Time, minTeams int, teamSize Range) []Match {
 	var matches []Match
 	for _, first := range waiting {
 		if first.status != StatusWaiting {
 			continue
 		}
-		overdue := q.isOverdue(first, now)
-		tickets := append([]*Ticket{first}, q.candidates(first, lines, overdue)...)
-		teams := q.form(tickets, overdue, minTeams, teamSize)
-		if teams == nil {
+		match, formed := q.formMatch(first, lobby, q.isOverdue(first, now), minTeams, teamSize)
+		if !formed {
 			continue
 		}
-		for _, team := range teams {
-			for _, ticket := range team {
-				ticket.status = StatusMatched
-				lines[len(ticket.players)].remove(ticket)
-			}
+		for _, ticket := range slices.Concat(match.Teams...) {
+			ticket.status = StatusMatched
+			lobby.remove(ticket)
 		}
-		matches = append(matches, Match{Teams: teams})
+		matches = append(matches, match)
 	}
 	return matches
+}
+
+func (q Queue) formMatch(first *Ticket, lobby *lobby, overdue bool, minTeams int, teamSize Range) (Match, bool) {
+	for _, region := range lobby.regionsOf(first) {
+		tickets := append([]*Ticket{first}, q.candidates(first, lobby.lines[region], overdue)...)
+		if teams := q.form(tickets, overdue, minTeams, teamSize); teams != nil {
+			return Match{Region: region, Teams: teams}, true
+		}
+	}
+	return Match{}, false
 }
 
 func (q Queue) form(tickets []*Ticket, overdue bool, minTeams int, teamSize Range) []Team {

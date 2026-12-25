@@ -25,6 +25,7 @@ type Rules struct {
 	Patience       time.Duration
 	TicketLifetime time.Duration
 	Goals          []Goal
+	Regions        Regions
 }
 
 type Queue struct {
@@ -36,6 +37,7 @@ type Queue struct {
 	signal         Signal
 	spreads        []Goal
 	balances       []Goal
+	regions        Regions
 }
 
 func NewQueue(rules Rules) (Queue, error) {
@@ -48,7 +50,9 @@ func NewQueue(rules Rules) (Queue, error) {
 		teamSize:       rules.TeamSize,
 		patience:       rules.Patience,
 		ticketLifetime: rules.TicketLifetime,
+		regions:        rules.Regions,
 	}
+	queue.regions.Names = slices.Clone(rules.Regions.Names)
 	for i, goal := range rules.Goals {
 		if i == 0 {
 			queue.signal = goal.Signal
@@ -83,6 +87,9 @@ func (r Rules) validate() error {
 		if !goal.isValid(r.TeamSize.Max) || slices.ContainsFunc(r.Goals[:i], goal.repeats) {
 			return ErrInvalidGoal
 		}
+	}
+	if !r.Regions.isValid() {
+		return ErrInvalidRegions
 	}
 	return nil
 }
@@ -119,11 +126,16 @@ func (q Queue) NewTicket(request TicketRequest, now time.Time) (*Ticket, error) 
 		}
 		used[goal.Signal] = value
 	}
+	latencies, err := q.latencies(request.Latencies)
+	if err != nil {
+		return nil, err
+	}
 	return &Ticket{
 		id:        request.ID,
 		queue:     q.name,
 		players:   slices.Clone(request.Players),
 		signals:   used,
+		latencies: latencies,
 		createdAt: now,
 		expiresAt: now.Add(q.ticketLifetime),
 	}, nil
