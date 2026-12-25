@@ -46,7 +46,7 @@ func (f *fakeTickets) FindTicket(_ context.Context, id matchmaking.TicketID) (*m
 }
 
 func (f *fakeTickets) FindMatch(context.Context, matchmaking.TicketID) (application.Match, error) {
-	return application.Match{ID: "match", Region: "sa-east", Teams: [][]matchmaking.PlayerID{{"a", "b"}, {"c"}}}, nil
+	return application.Match{ID: "match", Region: "sa-east", Address: "10.0.0.1", Port: 7152, Teams: [][]matchmaking.PlayerID{{"a", "b"}, {"c"}}}, nil
 }
 
 func newHandler(t *testing.T, tickets *fakeTickets, logger *slog.Logger) http.Handler {
@@ -107,7 +107,7 @@ func TestTicketsOverEveryProtocol(t *testing.T) {
 			}
 			want := &matchmakingv1.GetTicketResponse{
 				Status: matchmakingv1.TicketStatus_TICKET_STATUS_MATCHED,
-				Match:  &matchmakingv1.Match{MatchId: "match", Region: "sa-east", Teams: []*matchmakingv1.Team{{PlayerIds: []string{"a", "b"}}, {PlayerIds: []string{"c"}}}},
+				Match:  &matchmakingv1.Match{MatchId: "match", Region: "sa-east", Address: "10.0.0.1", Port: 7152, Teams: []*matchmakingv1.Team{{PlayerIds: []string{"a", "b"}}, {PlayerIds: []string{"c"}}}},
 			}
 			if !proto.Equal(got, want) {
 				t.Errorf("ticket = %v, want %v", got, want)
