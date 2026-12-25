@@ -198,6 +198,50 @@ func TestFormMatchesAfterTheRegionsChange(t *testing.T) {
 	}
 }
 
+func TestFullRegionsWaitForAServer(t *testing.T) {
+	near := latencies{"sa": 20, "us": 130}
+	tests := map[string]struct {
+		waited time.Duration
+		full   []matchmaking.Region
+		want   string
+	}{
+		"the nearest is full and nobody travels at once": {time.Second, []matchmaking.Region{"sa"}, ""},
+		"who waited travels":                             {10 * time.Second, []matchmaking.Region{"sa"}, "a v b"},
+		"another region is full":                         {time.Second, []matchmaking.Region{"us"}, "a v b"},
+		"every region is full":                           {10 * time.Second, []matchmaking.Region{"sa", "us"}, ""},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			queue := queueWithRegions(t, exactly(1), regions(80, 160, "sa", "us"))
+			tickets := []*matchmaking.Ticket{ticketWithLatencies(t, queue, "a", 1, near, start), ticketWithLatencies(t, queue, "b", 1, near, start)}
+
+			matches := queue.WithFullRegions(test.full).FormMatches(tickets, start.Add(test.waited))
+
+			if got := describe(matches); got != test.want {
+				t.Fatalf("matches = %q, want %q", got, test.want)
+			}
+			if len(matches) > 0 && slices.Contains(test.full, matches[0].Region) {
+				t.Fatalf("region = %q, want one that is not full", matches[0].Region)
+			}
+		})
+	}
+}
+
+func TestQueueWithoutRegionsCanBeFull(t *testing.T) {
+	queue := mustQueue(t, exactly(2), exactly(1))
+	tickets := waitingGroups(t, queue, 1, 1)
+
+	if got := queue.Regions(); !slices.Equal(got, []matchmaking.Region{""}) {
+		t.Fatalf("regions = %q, want one without a name", got)
+	}
+	if matches := queue.WithFullRegions(queue.Regions()).FormMatches(tickets, start); len(matches) != 0 {
+		t.Fatalf("matches = %d while there is no server, want 0", len(matches))
+	}
+	if matches := queue.FormMatches(tickets, start); len(matches) != 1 {
+		t.Fatalf("matches = %d, want 1", len(matches))
+	}
+}
+
 func TestQueueKeepsItsOwnRegions(t *testing.T) {
 	names := []matchmaking.Region{"sa"}
 	queue := queueWithRegions(t, exactly(1), regions(80, 160, names...))
