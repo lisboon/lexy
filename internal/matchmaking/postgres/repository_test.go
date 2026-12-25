@@ -51,6 +51,7 @@ func newService(t *testing.T) *service {
 		TeamSize:       matchmaking.Range{Min: 2, Max: 2},
 		TicketLifetime: time.Minute,
 		Goals:          []matchmaking.Goal{{Signal: "skill", Measure: matchmaking.MeasureBalance, Ideal: 1000, Limit: 1000}},
+		Regions:        matchmaking.Regions{Names: []matchmaking.Region{"sa-east", "us-east"}, Ideal: 80, Limit: 160},
 	})
 	if err != nil {
 		t.Fatalf("NewQueue: %v", err)
@@ -66,6 +67,7 @@ func (s *service) create(ctx context.Context, id string, players ...matchmaking.
 	queues := map[matchmaking.QueueName]matchmaking.Queue{s.queue.Name(): s.queue}
 	return application.NewCreateTicketHandler(queues, s.repository, s.clock).Handle(ctx, "ranked", matchmaking.TicketRequest{
 		ID: matchmaking.TicketID(id), Players: players, Signals: map[matchmaking.Signal]float64{"skill": 0.1},
+		Latencies: map[matchmaking.Region]int{"sa-east": 130, "us-east": 20},
 	})
 }
 
@@ -115,8 +117,8 @@ func TestTicketsBecomeAMatch(t *testing.T) {
 	}
 
 	match := service.assertStatus(t, "1", matchmaking.StatusMatched)
-	if want := [][]matchmaking.PlayerID{{"a", "b"}, {"c", "d"}}; match.ID == "" || !reflect.DeepEqual(match.Teams, want) {
-		t.Fatalf("match = %+v, want teams %v", match, want)
+	if want := [][]matchmaking.PlayerID{{"a", "b"}, {"c", "d"}}; match.ID == "" || match.Region != "us-east" || !reflect.DeepEqual(match.Teams, want) {
+		t.Fatalf("match = %+v, want teams %v in us-east", match, want)
 	}
 	if other := service.assertStatus(t, "3", matchmaking.StatusMatched); !reflect.DeepEqual(other, match) {
 		t.Fatalf("match of another ticket = %+v, want %+v", other, match)
