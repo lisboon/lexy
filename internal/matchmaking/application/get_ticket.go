@@ -11,7 +11,10 @@ import (
 
 const MaxWait = 30 * time.Second
 
-var ErrInvalidWait = errors.New("matchmaking: wait must be between 0 and 30 seconds")
+var (
+	ErrInvalidWait   = errors.New("matchmaking: wait must be between 0 and 30 seconds")
+	ErrMatchNotReady = errors.New("matchmaking: match still waits for a game server")
+)
 
 type TicketReader interface {
 	FindTicket(ctx context.Context, id matchmaking.TicketID) (*matchmaking.Ticket, error)
@@ -19,9 +22,11 @@ type TicketReader interface {
 }
 
 type Match struct {
-	ID     matchmaking.MatchID
-	Region matchmaking.Region
-	Teams  [][]matchmaking.PlayerID
+	ID      matchmaking.MatchID
+	Region  matchmaking.Region
+	Address string
+	Port    int32
+	Teams   [][]matchmaking.PlayerID
 }
 
 type TicketProgress struct {
@@ -70,6 +75,9 @@ func (h *GetTicketHandler) read(ctx context.Context, id matchmaking.TicketID) (T
 		return progress, nil
 	}
 	progress.Match, err = h.reader.FindMatch(ctx, id)
+	if errors.Is(err, ErrMatchNotReady) {
+		return TicketProgress{Status: matchmaking.StatusWaiting}, nil
+	}
 	if err != nil {
 		return TicketProgress{}, fmt.Errorf("find match: %w", err)
 	}

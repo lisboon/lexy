@@ -11,6 +11,7 @@ WHERE player_id IN (
   JOIN tickets ON tickets.id = waiting_players.ticket_id
   WHERE waiting_players.player_id = ANY (@player_ids::text[])
     AND tickets.expires_at <= @now
+    AND tickets.match_id IS NULL
   ORDER BY waiting_players.player_id
   FOR UPDATE OF waiting_players
 );
@@ -32,10 +33,14 @@ FROM tickets
 WHERE id = @id;
 
 -- name: ListSettledTickets :many
-SELECT id
+SELECT tickets.id
 FROM tickets
-WHERE id = ANY (@ids::text[])
-  AND (match_id IS NOT NULL OR cancelled OR expires_at <= @now);
+LEFT JOIN matches ON matches.id = tickets.match_id
+WHERE tickets.id = ANY (@ids::text[])
+  AND CASE
+    WHEN tickets.match_id IS NULL THEN tickets.cancelled OR tickets.expires_at <= @now
+    ELSE matches.next_request_at IS NULL
+  END;
 
 -- name: LockTicket :one
 SELECT *
@@ -58,11 +63,12 @@ WHERE queue = @queue
 ORDER BY created_at;
 
 -- name: ListMatchPlayers :many
-SELECT matches.id AS match_id, matches.region, mates.team::smallint AS team, mates.player_ids
+SELECT matches.id AS match_id, matches.region, coalesce(matches.address, '') AS address, coalesce(matches.port, 0) AS port, mates.team::smallint AS team, mates.player_ids
 FROM tickets
 JOIN matches ON matches.id = tickets.match_id
 JOIN tickets AS mates ON mates.match_id = matches.id
 WHERE tickets.id = @ticket_id
+  AND matches.next_request_at IS NULL
 ORDER BY mates.team, mates.created_at, mates.id;
 
 -- name: LeaseQueue :execrows
@@ -85,8 +91,8 @@ ORDER BY waiting_players.player_id
 FOR UPDATE SKIP LOCKED;
 
 -- name: InsertMatches :exec
-INSERT INTO matches (id, queue, region, formed_at)
-SELECT unnest(@ids::text[]), @queue, unnest(@regions::text[]), @formed_at;
+INSERT INTO matches (id, queue, region, formed_at, fleet, next_request_at, closes_at)
+SELECT unnest(@ids::text[]), @queue, unnest(@regions::text[]), @formed_at, @fleet, sqlc.narg(next_request_at)::timestamptz, sqlc.narg(closes_at)::timestamptz;
 
 -- name: AssignTickets :exec
 UPDATE tickets
@@ -95,3 +101,80 @@ FROM (
   SELECT unnest(@ids::text[]) AS id, unnest(@match_ids::text[]) AS match_id, unnest(@teams::smallint[]) AS team
 ) AS assigned
 WHERE tickets.id = assigned.id;
+
+-- name: ListFullRegions :many
+SELECT region
+FROM full_regions
+WHERE fleet = @fleet
+  AND until > @now;
+
+-- name: ClaimPendingSessions :many
+UPDATE matches
+SET next_request_at = @claimed_until::timestamptz
+WHERE id IN (
+  SELECT pending.id
+  FROM matches AS pending
+  WHERE pending.region = @region
+    AND pending.next_request_at <= @now::timestamptz
+  ORDER BY pending.next_request_at
+  LIMIT 100
+  FOR UPDATE SKIP LOCKED
+)
+RETURNING id, fleet, formed_at, next_request_at::timestamptz AS claimed_until;
+
+-- name: ListTeams :many
+SELECT match_id::text AS match_id, team::smallint AS team, player_ids
+FROM tickets
+WHERE match_id = ANY (@match_ids::text[])
+ORDER BY team, created_at, id;
+
+-- name: SaveServer :execrows
+UPDATE matches
+SET next_request_at = NULL, server = @server::text, address = @address::text, port = @port::integer
+WHERE id = @id
+  AND next_request_at = @claimed_until::timestamptz;
+
+-- name: DeleteMatchedPlayers :exec
+DELETE FROM waiting_players
+USING tickets
+WHERE tickets.id = waiting_players.ticket_id
+  AND tickets.match_id = @match_id::text;
+
+-- name: UndoMatch :execrows
+UPDATE matches
+SET next_request_at = NULL, closes_at = @closes_at::timestamptz
+WHERE id = @id
+  AND next_request_at = @claimed_until::timestamptz;
+
+-- name: ReleaseTickets :exec
+UPDATE tickets
+SET match_id = NULL, team = NULL
+WHERE match_id = @match_id::text;
+
+-- name: SaveFullRegion :exec
+INSERT INTO full_regions (fleet, region, until)
+SELECT fleet, region, @until
+FROM matches
+WHERE id = @match_id
+ON CONFLICT (fleet, region) DO UPDATE
+SET until = excluded.until;
+
+-- name: ClaimOverdueSessions :many
+UPDATE matches
+SET closes_at = @claimed_until::timestamptz
+WHERE id IN (
+  SELECT overdue.id
+  FROM matches AS overdue
+  WHERE overdue.region = @region
+    AND overdue.closes_at <= @now::timestamptz
+    AND overdue.next_request_at IS NULL
+  ORDER BY overdue.closes_at
+  LIMIT 100
+  FOR UPDATE SKIP LOCKED
+)
+RETURNING id;
+
+-- name: SaveClosedSession :exec
+UPDATE matches
+SET closes_at = NULL
+WHERE id = @id;

@@ -34,6 +34,7 @@ linters:
           allow:
             - $gostd
             - github.com/lisboon/lexy/internal/matchmaking$
+            - github.com/lisboon/lexy/internal/session$
         matchmaking-simulation:
           list-mode: strict
           files:
@@ -52,7 +53,7 @@ linters:
       - path: internal/matchmaking/simulation/
         linters: [gosec]
         text: G404
-      - path: cmd/matchmaking/queues.go
+      - path: cmd/matchmaking/(queues|clusters).go|internal/session/agones/client.go
         linters: [gosec]
         text: G304|G703
 
