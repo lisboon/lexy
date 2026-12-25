@@ -233,6 +233,29 @@ func TestDayMeasuresTheLatency(t *testing.T) {
 	}
 }
 
+func TestDayCountsTheLatencyOfEveryPlayerInAGroup(t *testing.T) {
+	one, three := matchmaking.Range{Min: 1, Max: 1}, matchmaking.Range{Min: 3, Max: 3}
+	queue, err := matchmaking.NewQueue(matchmaking.Rules{
+		Name: "raid", Teams: one, TeamSize: three, Patience: time.Minute, TicketLifetime: 5 * time.Minute,
+		Regions: matchmaking.Regions{Names: []matchmaking.Region{"sa", "us"}, Ideal: 200, Limit: 200},
+	})
+	if err != nil {
+		t.Fatalf("NewQueue: %v", err)
+	}
+	players := solos(20, nil)
+	players.GroupSizes = simulation.Weights[int]{1: 2, 3: 8}
+	players.Locations = map[string]simulation.Location{
+		"brazil": {Weight: 1, Latencies: map[matchmaking.Region]int{"sa": 20, "us": 130}},
+		"texas":  {Weight: 1, Latencies: map[matchmaking.Region]int{"sa": 140, "us": 50}},
+	}
+
+	report := simulate(t, queue, nil, players)
+
+	if got := report.Latency("us").P95; got != 50 {
+		t.Fatalf("95%% latency = %d, want 50: full groups play at home and few players travel", got)
+	}
+}
+
 func TestDayStopsWhenNobodyCanPlay(t *testing.T) {
 	impossible := matchmaking.Goal{Signal: "skill", Ideal: 1e-9, Limit: 1e-9}
 	players := solos(100, signals{"skill": simulation.Uniform{Min: 0, Max: 1}})
