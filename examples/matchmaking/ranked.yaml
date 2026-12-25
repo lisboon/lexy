@@ -12,3 +12,7 @@ goals:
     ideal: 35
     limit: 70
     groupBonus: {2: 25, 3: 50, 5: 90}
+regions:
+  names: [sa-east, us-east, eu-central]
+  ideal: 80
+  limit: 160

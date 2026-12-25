@@ -87,7 +87,7 @@ func duel(t *testing.T) matchmaking.Queue {
 
 func ticket(t *testing.T, id string) *matchmaking.Ticket {
 	t.Helper()
-	created, err := duel(t).NewTicket(matchmaking.TicketID(id), []matchmaking.PlayerID{matchmaking.PlayerID(id)}, nil, start)
+	created, err := duel(t).NewTicket(matchmaking.TicketRequest{ID: matchmaking.TicketID(id), Players: []matchmaking.PlayerID{matchmaking.PlayerID(id)}}, start)
 	if err != nil {
 		t.Fatalf("NewTicket: %v", err)
 	}
@@ -102,23 +102,24 @@ func canceled(t *testing.T) context.Context {
 }
 
 func TestCreateTicket(t *testing.T) {
-	valid := application.TicketRequest{TicketID: "1", Queue: "duel", Players: []matchmaking.PlayerID{"a"}}
+	valid := matchmaking.TicketRequest{ID: "1", Players: []matchmaking.PlayerID{"a"}}
 	tests := map[string]struct {
-		request application.TicketRequest
+		queue   matchmaking.QueueName
+		request matchmaking.TicketRequest
 		err     error
 		want    error
 	}{
-		"valid":            {valid, nil, nil},
-		"unknown queue":    {application.TicketRequest{TicketID: "1", Queue: "ranked", Players: valid.Players}, nil, application.ErrQueueNotFound},
-		"no players":       {application.TicketRequest{TicketID: "1", Queue: "duel"}, nil, matchmaking.ErrInvalidGroup},
-		"database failure": {valid, errDatabase, errDatabase},
+		"valid":            {"duel", valid, nil, nil},
+		"unknown queue":    {"ranked", valid, nil, application.ErrQueueNotFound},
+		"no players":       {"duel", matchmaking.TicketRequest{ID: "1"}, nil, matchmaking.ErrInvalidGroup},
+		"database failure": {"duel", valid, errDatabase, errDatabase},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			tickets := &fakeTickets{err: test.err}
 			handler := application.NewCreateTicketHandler(map[matchmaking.QueueName]matchmaking.Queue{"duel": duel(t)}, tickets, now)
 
-			err := handler.Handle(canceled(t), test.request)
+			err := handler.Handle(canceled(t), test.queue, test.request)
 
 			if !errors.Is(err, test.want) {
 				t.Fatalf("err = %v, want %v", err, test.want)

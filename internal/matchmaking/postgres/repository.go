@@ -84,7 +84,7 @@ func (r *Repository) FindMatch(ctx context.Context, id matchmaking.TicketID) (ap
 
 	var match application.Match
 	for _, row := range rows {
-		match.ID = matchmaking.MatchID(row.MatchID)
+		match.ID, match.Region = matchmaking.MatchID(row.MatchID), matchmaking.Region(row.Region)
 		if int(row.Team) == len(match.Teams) {
 			match.Teams = append(match.Teams, nil)
 		}
@@ -155,11 +155,16 @@ func insertTicket(ctx context.Context, queries *db.Queries, ticket *matchmaking.
 	if err != nil {
 		return false, err
 	}
+	latencies, err := json.Marshal(record.Latencies)
+	if err != nil {
+		return false, err
+	}
 	inserted, err := queries.InsertTicket(ctx, db.InsertTicketParams{
 		ID:        string(record.ID),
 		Queue:     string(record.Queue),
 		PlayerIds: fromPlayers(record.Players),
 		Signals:   signals,
+		Latencies: latencies,
 		CreatedAt: record.CreatedAt,
 		ExpiresAt: record.ExpiresAt,
 	})
@@ -231,6 +236,7 @@ func insertMatches(ctx context.Context, queries *db.Queries, queue matchmaking.Q
 	for _, match := range matches {
 		id := rand.Text()
 		rows.Ids = append(rows.Ids, id)
+		rows.Regions = append(rows.Regions, string(match.Region))
 		var team int16
 		for _, tickets := range match.Teams {
 			for _, ticket := range tickets {
@@ -259,11 +265,16 @@ func toTicket(row db.Ticket) (*matchmaking.Ticket, error) {
 	if err := json.Unmarshal(row.Signals, &signals); err != nil {
 		return nil, fmt.Errorf("read signals: %w", err)
 	}
+	var latencies map[matchmaking.Region]int
+	if err := json.Unmarshal(row.Latencies, &latencies); err != nil {
+		return nil, fmt.Errorf("read latencies: %w", err)
+	}
 	return matchmaking.RestoreTicket(matchmaking.TicketRecord{
 		ID:        matchmaking.TicketID(row.ID),
 		Queue:     matchmaking.QueueName(row.Queue),
 		Players:   toPlayers(row.PlayerIds),
 		Signals:   signals,
+		Latencies: latencies,
 		Status:    toStatus(row),
 		CreatedAt: row.CreatedAt,
 		ExpiresAt: row.ExpiresAt,

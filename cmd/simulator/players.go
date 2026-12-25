@@ -16,6 +16,7 @@ type playersFile struct {
 	GroupsPerMinute arrivalsField                      `yaml:"groupsPerMinute"`
 	GroupSizes      simulation.Weights[int]            `yaml:"groupSizes"`
 	Signals         map[matchmaking.Signal]signalField `yaml:"signals"`
+	Locations       map[string]simulation.Location     `yaml:"locations"`
 }
 
 type arrivalsField simulation.Arrivals
@@ -35,6 +36,7 @@ func parsePlayers(data []byte) (simulation.Players, error) {
 		Arrivals:   simulation.Arrivals(file.GroupsPerMinute),
 		GroupSizes: file.GroupSizes,
 		Signals:    make(map[matchmaking.Signal]simulation.Distribution, len(file.Signals)),
+		Locations:  file.Locations,
 	}
 	for signal, field := range file.Signals {
 		distribution, err := field.distribution()

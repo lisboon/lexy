@@ -160,7 +160,7 @@ curl http://localhost:8081/lexy.matchmaking.v1.MatchmakingService/GetTicket \
 
 * `GetTicket` answers as soon as the ticket leaves the queue, or after `waitSeconds`, up to 30. While the status is `TICKET_STATUS_WAITING`, call it again.
 * `CancelTicket` takes a `ticketId` and leaves the queue. It fails once there is a match.
-* Sending the same ticket again is safe. A player waits in one ticket at a time.
+* Sending the same ticket again, with the same signals and latencies, is safe. A player waits in one ticket at a time.
 * Use a new `ticketId` each time a group enters a queue. An id that was cancelled or expired is refused, and one that has a match keeps that match.
 * A new goal does not apply to groups that already wait: without its signal, they stay until their tickets expire. Add it to an empty queue, or create a queue with another name.
 * A match has no game server yet. Agones is the next step.
@@ -177,22 +177,29 @@ go run ./cmd/simulator examples/matchmaking/ranked.yaml examples/matchmaking/pla
 Queue ranked, one simulated day
 
 GOAL            MATCHES AT THE IDEAL
-skill spread    83.9%
-skill balance   95.8%
+skill spread    60.5%
+skill balance   91.3%
+
+REGION       MATCHES   MEDIAN LATENCY   95% UP TO   MEDIAN GAP IN A MATCH   95% UP TO
+sa-east      1646      25 ms            60 ms       35 ms                   120 ms
+us-east      2594      40 ms            130 ms      50 ms                   90 ms
+eu-central   1699      25 ms            25 ms       0 ms                    95 ms
+Any          5939      25 ms            110 ms      35 ms                   95 ms
 
 GROUP OF   PLAYERS   AVERAGE WAIT   95% WAIT UP TO   NEVER MATCHED
-1          24300     19s            1m16s            0.0%
-2          15068     16s            1m14s            0.0%
-3          10998     17s            1m17s            0.0%
-5          9600      25s            1m32s            2.1%
-Any        59966     19s            1m23s            0.4%
+1          24332     35s            1m32s            0.1%
+2          14770     31s            1m31s            0.1%
+3          11094     31s            1m31s            0.1%
+5          9475      43s            2m15s            2.6%
+Any        59671     34s            1m34s            0.5%
 
-WHAT IF                 MATCHES WITH EVERY IDEAL   AVERAGE WAIT   95% WAIT UP TO   NEVER MATCHED
-As configured           83.0%                      19s            1m23s            0.4%
-Patience of 45s         70.6%                      17s            47s              0.4%
-Patience of 3m0s        90.7%                      21s            1m39s            0.3%
-Without skill spread    12.2%                      13s            49s              0.6%
-Without skill balance   47.0%                      15s            1m4s             0.0%
+WHAT IF                   MATCHES WITH EVERY IDEAL   AVERAGE WAIT   95% WAIT UP TO   NEVER MATCHED   95% LATENCY UP TO
+As configured             58.6%                      34s            1m34s            0.5%            110 ms
+Patience of 45s           33.8%                      26s            1m7s             0.5%            130 ms
+Patience of 3m0s          76.6%                      43s            3m0s             0.5%            90 ms
+Without skill spread      10.6%                      25s            1m37s            0.6%            90 ms
+Without skill balance     32.0%                      28s            1m31s            0.0%            90 ms
+Only the nearest region   59.7%                      36s            1m44s            1.5%            90 ms
 ```
 
 | Field of a goal | Value                                                                                       |
@@ -204,6 +211,31 @@ Without skill balance   47.0%                      15s            1m4s          
 | `groupBonus`    | Points added to friends who play together, by group size. Only for `balance`                |
 
 The players are invented, so use the report to compare goals, not to predict a launch. [`raid.yaml`](examples/matchmaking/raid.yaml) matches by playstyle, without a rank.
+
+### Choose the Regions
+
+Regions are optional. [`ranked.yaml`](examples/matchmaking/ranked.yaml) has three:
+
+```yaml
+regions:
+  names: [sa-east, us-east, eu-central]
+  ideal: 80
+  limit: 160
+```
+
+The game measures the latency to each region, in milliseconds, and the ticket carries it:
+
+```json
+{"ticketId":"ticket-1","queue":"ranked","playerIds":["player-1"],"signals":{"skill":1500},"latenciesMs":{"sa-east":25,"us-east":130}}
+```
+
+* A group always accepts its nearest region, and the others up to `ideal`. Once it has waited for the `patience` of the queue, it accepts them up to `limit`. The match says its `region`.
+* Send every region by default. For a player who wants only some regions, send only those.
+* For friends, send the highest latency of the group to each region.
+* Regions that the queue does not have are ignored. A ticket without any region of the queue is refused.
+* Start with few regions: each one divides the players.
+* To add the first regions, stop every instance before you start one with the new file. An instance with the old file forms matches at any distance and without a `region`.
+* When a region is removed, or the first ones are added, the groups that wait without another region stay until their tickets expire.
 
 ---
 

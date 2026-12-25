@@ -16,12 +16,23 @@ type Report struct {
 	goals   []matchmaking.Goal
 	waits   map[int][]time.Duration
 	expired map[int]int
+
+	latencies map[matchmaking.Region][]int
+	gaps      map[matchmaking.Region][]int
+}
+
+type Latency struct {
+	Matches   int
+	Median    int
+	P95       int
+	MedianGap int
+	P95Gap    int
 }
 
 type Wait struct {
 	Players      int
 	Average      time.Duration
-	Longest      time.Duration
+	P95          time.Duration
 	NeverMatched int
 }
 
@@ -31,6 +42,8 @@ func newReport(goals []matchmaking.Goal) *Report {
 		goals:       goals,
 		waits:       make(map[int][]time.Duration),
 		expired:     make(map[int]int),
+		latencies:   make(map[matchmaking.Region][]int),
+		gaps:        make(map[matchmaking.Region][]int),
 	}
 }
 
@@ -60,9 +73,33 @@ func (r *Report) Wait(groupSizes ...int) Wait {
 	if len(waits) > 0 {
 		slices.Sort(waits)
 		result.Average = total / time.Duration(len(waits))
-		result.Longest = waits[len(waits)*95/100]
+		result.P95 = percentile(waits, 95)
 	}
 	return result
+}
+
+func (r *Report) Latency(regions ...matchmaking.Region) Latency {
+	var latencies, gaps []int
+	for _, region := range regions {
+		latencies = append(latencies, r.latencies[region]...)
+		gaps = append(gaps, r.gaps[region]...)
+	}
+	if len(gaps) == 0 {
+		return Latency{}
+	}
+	slices.Sort(latencies)
+	slices.Sort(gaps)
+	return Latency{
+		Matches:   len(gaps),
+		Median:    percentile(latencies, 50),
+		P95:       percentile(latencies, 95),
+		MedianGap: percentile(gaps, 50),
+		P95Gap:    percentile(gaps, 95),
+	}
+}
+
+func percentile[V int | time.Duration](sorted []V, percent int) V {
+	return sorted[len(sorted)*percent/100]
 }
 
 func (r *Report) addMatch(match matchmaking.Match, now time.Time) {
@@ -78,12 +115,14 @@ func (r *Report) addMatch(match matchmaking.Match, now time.Time) {
 	if isIdeal {
 		r.IdealMatches++
 	}
-	for _, team := range match.Teams {
-		for _, ticket := range team {
-			size := len(ticket.Players())
-			r.waits[size] = append(r.waits[size], now.Sub(ticket.CreatedAt()))
-		}
+	var latencies []int
+	for _, ticket := range slices.Concat(match.Teams...) {
+		size := len(ticket.Players())
+		r.waits[size] = append(r.waits[size], now.Sub(ticket.CreatedAt()))
+		latencies = append(latencies, slices.Repeat([]int{ticket.Latency(match.Region)}, size)...)
 	}
+	r.latencies[match.Region] = append(r.latencies[match.Region], latencies...)
+	r.gaps[match.Region] = append(r.gaps[match.Region], slices.Max(latencies)-slices.Min(latencies))
 }
 
 func (r *Report) addExpired(ticket *matchmaking.Ticket) {

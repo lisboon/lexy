@@ -16,6 +16,7 @@ func record() matchmaking.TicketRecord {
 		Queue:     "ranked",
 		Players:   []matchmaking.PlayerID{"a", "b"},
 		Signals:   map[matchmaking.Signal]float64{"skill": 25},
+		Latencies: map[matchmaking.Region]int{"sa": 20},
 		Status:    matchmaking.StatusMatched,
 		CreatedAt: start,
 		ExpiresAt: start.Add(time.Minute),
@@ -37,9 +38,9 @@ func TestChangingARecordDoesNotChangeTheTicket(t *testing.T) {
 	source := record()
 	ticket := matchmaking.RestoreTicket(source)
 
-	source.Players[0], source.Signals["skill"] = "z", 0
+	source.Players[0], source.Signals["skill"], source.Latencies["sa"] = "z", 0, 0
 	exported := ticket.Record()
-	exported.Players[0], exported.Signals["skill"] = "z", 0
+	exported.Players[0], exported.Signals["skill"], exported.Latencies["sa"] = "z", 0, 0
 
 	if got := ticket.Record(); !reflect.DeepEqual(got, record()) {
 		t.Fatalf("record = %+v, want %+v", got, record())
@@ -58,6 +59,7 @@ func TestTicketRepeatsOnlyTheSameRequest(t *testing.T) {
 		"other players":  {func(r *matchmaking.TicketRecord) { r.Players[1] = "c" }, false},
 		"other signals":  {func(r *matchmaking.TicketRecord) { r.Signals["skill"] = 26 }, false},
 		"missing signal": {func(r *matchmaking.TicketRecord) { r.Signals = nil }, false},
+		"other latency":  {func(r *matchmaking.TicketRecord) { r.Latencies["sa"] = 21 }, false},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {

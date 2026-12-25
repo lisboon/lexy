@@ -43,6 +43,11 @@ func scenarios(configured matchmaking.Rules) []*scenario {
 		without.Goals[i].Ideal, without.Goals[i].Limit = anyDifference, matchmaking.NoLimit
 		add(fmt.Sprintf("Without %s", describe(goal)), without)
 	}
+	if len(configured.Regions.Names) > 0 {
+		nearest := configured
+		nearest.Regions.Ideal, nearest.Regions.Limit = 1, 1
+		add("Only the nearest region", nearest)
+	}
 	return all
 }
 

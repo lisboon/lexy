@@ -17,13 +17,6 @@ type TicketCreator interface {
 	CreateTicket(ctx context.Context, ticket *matchmaking.Ticket) error
 }
 
-type TicketRequest struct {
-	TicketID string
-	Queue    string
-	Players  []matchmaking.PlayerID
-	Signals  map[matchmaking.Signal]float64
-}
-
 type CreateTicketHandler struct {
 	queues  map[matchmaking.QueueName]matchmaking.Queue
 	creator TicketCreator
@@ -34,12 +27,12 @@ func NewCreateTicketHandler(queues map[matchmaking.QueueName]matchmaking.Queue, 
 	return &CreateTicketHandler{queues: queues, creator: creator, now: now}
 }
 
-func (h *CreateTicketHandler) Handle(ctx context.Context, request TicketRequest) error {
-	queue, found := h.queues[matchmaking.QueueName(request.Queue)]
+func (h *CreateTicketHandler) Handle(ctx context.Context, name matchmaking.QueueName, request matchmaking.TicketRequest) error {
+	queue, found := h.queues[name]
 	if !found {
 		return ErrQueueNotFound
 	}
-	ticket, err := queue.NewTicket(matchmaking.TicketID(request.TicketID), request.Players, request.Signals, h.now())
+	ticket, err := queue.NewTicket(request, h.now())
 	if err != nil {
 		return err
 	}

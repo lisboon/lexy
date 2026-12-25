@@ -24,6 +24,7 @@ One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is n
 | [0016](0016-lease-each-matchmaking-queue.md) | Lease each matchmaking queue to one instance | Accepted |
 | [0017](0017-wait-for-a-match-in-the-request.md) | Wait for a match in the request | Accepted |
 | [0018](0018-try-the-largest-groups-first.md) | Try the largest groups first when the oldest form no match | Accepted |
+| [0019](0019-only-who-waited-plays-far-away.md) | Only who waited plays far away | Accepted |
 
 ## Template
 

@@ -52,7 +52,7 @@ func (q *Queries) DeleteWaitingPlayers(ctx context.Context, ticketIds []string) 
 }
 
 const getTicket = `-- name: GetTicket :one
-SELECT id, queue, player_ids, signals, created_at, expires_at, cancelled, match_id, team
+SELECT id, queue, player_ids, signals, created_at, expires_at, cancelled, match_id, team, latencies
 FROM tickets
 WHERE id = $1
 `
@@ -70,29 +70,36 @@ func (q *Queries) GetTicket(ctx context.Context, id string) (Ticket, error) {
 		&i.Cancelled,
 		&i.MatchID,
 		&i.Team,
+		&i.Latencies,
 	)
 	return i, err
 }
 
 const insertMatches = `-- name: InsertMatches :exec
-INSERT INTO matches (id, queue, formed_at)
-SELECT unnest($1::text[]), $2, $3
+INSERT INTO matches (id, queue, region, formed_at)
+SELECT unnest($1::text[]), $2, unnest($3::text[]), $4
 `
 
 type InsertMatchesParams struct {
 	Ids      []string
 	Queue    string
+	Regions  []string
 	FormedAt time.Time
 }
 
 func (q *Queries) InsertMatches(ctx context.Context, arg InsertMatchesParams) error {
-	_, err := q.db.Exec(ctx, insertMatches, arg.Ids, arg.Queue, arg.FormedAt)
+	_, err := q.db.Exec(ctx, insertMatches,
+		arg.Ids,
+		arg.Queue,
+		arg.Regions,
+		arg.FormedAt,
+	)
 	return err
 }
 
 const insertTicket = `-- name: InsertTicket :execrows
-INSERT INTO tickets (id, queue, player_ids, signals, created_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO tickets (id, queue, player_ids, signals, latencies, created_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (id) DO NOTHING
 `
 
@@ -101,6 +108,7 @@ type InsertTicketParams struct {
 	Queue     string
 	PlayerIds []string
 	Signals   []byte
+	Latencies []byte
 	CreatedAt time.Time
 	ExpiresAt time.Time
 }
@@ -111,6 +119,7 @@ func (q *Queries) InsertTicket(ctx context.Context, arg InsertTicketParams) (int
 		arg.Queue,
 		arg.PlayerIds,
 		arg.Signals,
+		arg.Latencies,
 		arg.CreatedAt,
 		arg.ExpiresAt,
 	)
@@ -164,15 +173,17 @@ func (q *Queries) LeaseQueue(ctx context.Context, arg LeaseQueueParams) (int64, 
 }
 
 const listMatchPlayers = `-- name: ListMatchPlayers :many
-SELECT mates.match_id::text AS match_id, mates.team::smallint AS team, mates.player_ids
+SELECT matches.id AS match_id, matches.region, mates.team::smallint AS team, mates.player_ids
 FROM tickets
-JOIN tickets AS mates ON mates.match_id = tickets.match_id
+JOIN matches ON matches.id = tickets.match_id
+JOIN tickets AS mates ON mates.match_id = matches.id
 WHERE tickets.id = $1
 ORDER BY mates.team, mates.created_at, mates.id
 `
 
 type ListMatchPlayersRow struct {
 	MatchID   string
+	Region    string
 	Team      int16
 	PlayerIds []string
 }
@@ -186,7 +197,12 @@ func (q *Queries) ListMatchPlayers(ctx context.Context, ticketID string) ([]List
 	var items []ListMatchPlayersRow
 	for rows.Next() {
 		var i ListMatchPlayersRow
-		if err := rows.Scan(&i.MatchID, &i.Team, &i.PlayerIds); err != nil {
+		if err := rows.Scan(
+			&i.MatchID,
+			&i.Region,
+			&i.Team,
+			&i.PlayerIds,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -230,7 +246,7 @@ func (q *Queries) ListSettledTickets(ctx context.Context, arg ListSettledTickets
 }
 
 const listWaitingTickets = `-- name: ListWaitingTickets :many
-SELECT id, queue, player_ids, signals, created_at, expires_at, cancelled, match_id, team
+SELECT id, queue, player_ids, signals, created_at, expires_at, cancelled, match_id, team, latencies
 FROM tickets
 WHERE queue = $1
   AND expires_at > $2
@@ -263,6 +279,7 @@ func (q *Queries) ListWaitingTickets(ctx context.Context, arg ListWaitingTickets
 			&i.Cancelled,
 			&i.MatchID,
 			&i.Team,
+			&i.Latencies,
 		); err != nil {
 			return nil, err
 		}
@@ -275,7 +292,7 @@ func (q *Queries) ListWaitingTickets(ctx context.Context, arg ListWaitingTickets
 }
 
 const lockTicket = `-- name: LockTicket :one
-SELECT id, queue, player_ids, signals, created_at, expires_at, cancelled, match_id, team
+SELECT id, queue, player_ids, signals, created_at, expires_at, cancelled, match_id, team, latencies
 FROM tickets
 WHERE id = $1
 FOR UPDATE
@@ -294,6 +311,7 @@ func (q *Queries) LockTicket(ctx context.Context, id string) (Ticket, error) {
 		&i.Cancelled,
 		&i.MatchID,
 		&i.Team,
+		&i.Latencies,
 	)
 	return i, err
 }

@@ -25,6 +25,8 @@ var expectedErrors = []struct {
 	{matchmaking.ErrInvalidGroup, connect.CodeInvalidArgument},
 	{matchmaking.ErrMissingSignal, connect.CodeInvalidArgument},
 	{matchmaking.ErrInvalidSignal, connect.CodeInvalidArgument},
+	{matchmaking.ErrMissingLatency, connect.CodeInvalidArgument},
+	{matchmaking.ErrInvalidLatency, connect.CodeInvalidArgument},
 	{application.ErrInvalidWait, connect.CodeInvalidArgument},
 	{application.ErrQueueNotFound, connect.CodeNotFound},
 	{matchmaking.ErrTicketNotFound, connect.CodeNotFound},
@@ -54,11 +56,11 @@ func NewHandler(createTicket *application.CreateTicketHandler, getTicket *applic
 }
 
 func (s *server) CreateTicket(ctx context.Context, request *matchmakingv1.CreateTicketRequest) (*matchmakingv1.CreateTicketResponse, error) {
-	err := s.createTicket.Handle(ctx, application.TicketRequest{
-		TicketID: request.GetTicketId(),
-		Queue:    request.GetQueue(),
-		Players:  toPlayers(request.GetPlayerIds()),
-		Signals:  toSignals(request.GetSignals()),
+	err := s.createTicket.Handle(ctx, matchmaking.QueueName(request.GetQueue()), matchmaking.TicketRequest{
+		ID:        matchmaking.TicketID(request.GetTicketId()),
+		Players:   toPlayers(request.GetPlayerIds()),
+		Signals:   toSignals(request.GetSignals()),
+		Latencies: toLatencies(request.GetLatenciesMs()),
 	})
 	if err != nil {
 		return nil, s.failure(ctx, "create ticket", request.GetTicketId(), err)
@@ -110,6 +112,14 @@ func toSignals(values map[string]float64) map[matchmaking.Signal]float64 {
 	return signals
 }
 
+func toLatencies(values map[string]int32) map[matchmaking.Region]int {
+	latencies := make(map[matchmaking.Region]int, len(values))
+	for region, latency := range values {
+		latencies[matchmaking.Region(region)] = int(latency)
+	}
+	return latencies
+}
+
 func toStatus(status matchmaking.Status) matchmakingv1.TicketStatus {
 	switch status {
 	case matchmaking.StatusWaiting:
@@ -134,5 +144,5 @@ func toMatch(match application.Match) *matchmakingv1.Match {
 			teams[i].PlayerIds = append(teams[i].PlayerIds, string(player))
 		}
 	}
-	return &matchmakingv1.Match{MatchId: string(match.ID), Teams: teams}
+	return &matchmakingv1.Match{MatchId: string(match.ID), Region: string(match.Region), Teams: teams}
 }

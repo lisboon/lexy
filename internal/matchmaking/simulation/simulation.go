@@ -58,5 +58,9 @@ func (p Players) arrive(queue matchmaking.Queue, now time.Time, random *rand.Ran
 	for _, signal := range p.signalNames() {
 		signals[signal] = p.Signals[signal].draw(random)
 	}
-	return queue.NewTicket("simulated", group, signals, now)
+	request := matchmaking.TicketRequest{ID: "simulated", Players: group, Signals: signals}
+	if len(p.Locations) > 0 {
+		request.Latencies = p.Locations[p.locationWeights().draw(random)].Latencies
+	}
+	return queue.NewTicket(request, now)
 }
