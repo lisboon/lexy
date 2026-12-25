@@ -55,7 +55,7 @@ func (q Queue) formAll(waiting []*Ticket, lobby *lobby, now time.Time, minTeams 
 }
 
 func (q Queue) formMatch(first *Ticket, lobby *lobby, overdue bool, minTeams int, teamSize Range) (Match, bool) {
-	for _, region := range lobby.regionsOf(first) {
+	for _, region := range lobby.regions[first] {
 		tickets := append([]*Ticket{first}, q.candidates(first, lobby.lines[region], overdue)...)
 		if teams := q.form(tickets, overdue, minTeams, teamSize); teams != nil {
 			return Match{Region: region, Teams: teams}, true
