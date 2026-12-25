@@ -144,5 +144,7 @@ func toMatch(match application.Match) *matchmakingv1.Match {
 			teams[i].PlayerIds = append(teams[i].PlayerIds, string(player))
 		}
 	}
-	return &matchmakingv1.Match{MatchId: string(match.ID), Region: string(match.Region), Teams: teams}
+	return &matchmakingv1.Match{
+		MatchId: string(match.ID), Region: string(match.Region), Address: match.Address, Port: match.Port, Teams: teams,
+	}
 }
