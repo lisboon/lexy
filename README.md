@@ -320,8 +320,10 @@ Lexy closes a server that is still open at `maxDuration`, so set it above the lo
 | 2    | Inventory domain and the first use case, in plain Go with tests    | Done        |
 | 3    | Inventory on PostgreSQL, running with Docker Compose               | Done        |
 | 4    | Inventory contract in Protocol Buffers, served over ConnectRPC     | Done        |
-| 5    | Matchmaking, sessions and Agones on a local Kubernetes cluster     | In progress |
-| 6    | Unreal Engine client plugin                                        | Planned     |
+| 5    | Matchmaking, sessions and Agones on a local Kubernetes cluster     | Done        |
+| 6    | Match events with NATS JetStream: formed, ended, server lost       | Planned     |
+| 7    | Player login, with limits per player on Redis                      | Planned     |
+| 8    | Unreal Engine client plugin                                        | Planned     |
 
 ---
 
