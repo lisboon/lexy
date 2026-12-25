@@ -58,6 +58,7 @@ func TestFormMatchesInARegion(t *testing.T) {
 		{"who just arrived does not travel for who waited", []waiting{{10, latencies{"sa": 20, "us": 161}}, {1, latencies{"us": 30, "sa": 160}}}, ""},
 		{"who waited does not hold a younger one that would travel", []waiting{{11, latencies{"sa": 20}}, {10, latencies{"us": 30, "sa": 160}}}, "sa: 0 v 1"},
 		{"the best region is accepted even above the limit", []waiting{{1, latencies{"sa": 300, "us": 400}}, {1, latencies{"sa": 20}}}, "sa: 0 v 1"},
+		{"two regions equally near are both the nearest", []waiting{{1, latencies{"sa": 200, "us": 200}}, {1, latencies{"us": 20}}}, "us: 0 v 1"},
 		{"only the regions that the game sent", []waiting{{30, latencies{"sa": 20}}, {30, latencies{"us": 20}}}, ""},
 		{"the nearest region of who waited longest", []waiting{{30, latencies{"sa": 60, "us": 50}}, {20, latencies{"sa": 10, "us": 70}}}, "us: 0 v 1"},
 		{"a match in each region", []waiting{{4, latencies{"sa": 20}}, {3, latencies{"us": 20}}, {2, latencies{"us": 20}}, {1, latencies{"sa": 20}}}, "sa: 0 v 3 | us: 1 v 2"},
