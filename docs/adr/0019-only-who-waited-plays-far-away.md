@@ -32,7 +32,7 @@ The game measures the latency to each region and sends the ones the player accep
 ### Consequences
 
 * Good, because the match says its region, which is what the allocation of a server needs.
-* Bad, because players at the ideal and at the limit meet: in half of the matches the latencies differ by more than 100 ms. The simulator shows this gap.
+* Bad, because players at the ideal and at the limit meet: in half of the matches the latencies differ by more than 100 ms. A limit of 60 ms on this gap was tested and refused. Until the patience ends it changes almost nothing; always on, players who never match go from 9% to 13% with 4 groups per minute. A lower `limit` is the way to reduce it.
 * Bad, because the latency comes from the game client, which can lie or be wrong.
 * Bad, because a region that is full or has no servers still gets matches, until sessions exist.
 * Bad, because a round with 20,000 tickets in 7 regions takes 119 ms, against 71 ms without regions. With a goal that is impossible to meet it takes seconds.
@@ -41,7 +41,7 @@ The game measures the latency to each region and sends the ones the player accep
 
 One simulated day of 5v5 in 7 regions, averaged over 3 seeds. The latencies between 25 cities are measured; the distribution of players and the latency of home connections are estimates.
 
-| 30 groups per minute | Above 100 ms | 95% up to | Above 80 ms before the patience ends | Average wait | Never matched |
+| 30 groups per minute | Above 100 ms | 95% up to | Sent above 80 ms before the patience ends | Average wait | Never matched |
 | --- | --- | --- | --- | --- | --- |
 | Own wait | 19% | 156 ms | 0% | 48 s | 0.8% |
 | Oldest group decides | 38% | 159 ms | 33% | 42 s | 0.5% |
