@@ -35,12 +35,11 @@ The game measures the latency to each region and sends the ones the player accep
 * Bad, because players at the ideal and at the limit meet: in half of the matches the latencies differ by more than 100 ms. The simulator shows this gap.
 * Bad, because the latency comes from the game client, which can lie or be wrong.
 * Bad, because a region that is full or has no servers still gets matches, until sessions exist.
-* Bad, because one patience controls goals and regions.
 * Bad, because a round with 20,000 tickets in 7 regions takes 119 ms, against 71 ms without regions. With a goal that is impossible to meet it takes seconds.
 
 ### Confirmation
 
-One simulated day of 5v5 in 7 regions, with latencies measured between 25 cities and averaged over 3 seeds. The distribution of players and the latency of home connections are estimates.
+One simulated day of 5v5 in 7 regions, averaged over 3 seeds. The latencies between 25 cities are measured; the distribution of players and the latency of home connections are estimates.
 
 | 30 groups per minute | Above 100 ms | 95% up to | Above 80 ms before the patience ends | Average wait | Never matched |
 | --- | --- | --- | --- | --- | --- |
@@ -49,29 +48,12 @@ One simulated day of 5v5 in 7 regions, with latencies measured between 25 cities
 | Grows with the wait | 17% | 164 ms | 9% | 49 s | 0.6% |
 | Only the nearest | 10% | 148 ms | 0% | 63 s | 2.3% |
 
-| 4 groups per minute | Above 100 ms | 95% up to | Above 80 ms before the patience ends | Average wait | Never matched |
-| --- | --- | --- | --- | --- | --- |
-| Own wait | 34% | 158 ms | 0% | 129 s | 8.5% |
-| Oldest group decides | 47% | 159 ms | 32% | 101 s | 7.1% |
-| Grows with the wait | 35% | 178 ms | 8% | 128 s | 6.2% |
-| Only the nearest | 9% | 145 ms | 0% | 159 s | 31% |
+With 4 groups per minute, 31% of the players never play in "only the nearest", against 8.5% in the chosen option.
 
 `TestEveryPlayerAcceptsTheRegionOfTheMatch` checks the rule on 2,000 groups.
 
 ## Pros and Cons of the Options
 
-### The oldest group decides for the match
-
-* Good, because it has the shortest wait.
-* Bad, because a third of the players go far away in their first seconds.
-
-### The accepted distance grows with the wait of each group
-
-* Good, because it is as good as the chosen option.
-* Bad, because it has no simple limit to explain, and the farthest players go farther.
-* Growing up to our limit, after the patience, gave the same result as a patience 1.5 times longer.
-
-### Each group plays only in its nearest region
-
-* Good, because it has the lowest latency.
-* Bad, because in a small game almost a third of the players never play.
+* **The oldest group decides:** the shortest wait, but a third of the players go far away in their first seconds.
+* **The accepted distance grows:** as good as the chosen option, but with no simple limit to explain.
+* **Only the nearest:** the lowest latency, but it does not work for a small game.
