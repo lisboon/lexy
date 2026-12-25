@@ -67,7 +67,7 @@ func scenarioRows(regions matchmaking.Regions, all []*scenario) []string {
 		wait := waitCells(report.Wait(report.GroupSizes()...))
 		latency := "-"
 		if reached := report.Latency(regions.Names...); reached.Matches > 0 {
-			latency = fmt.Sprintf("%d ms", reached.Highest)
+			latency = fmt.Sprintf("%d ms", reached.P95)
 		}
 		rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s", scenario.name, ideal, wait, latency))
 	}
@@ -78,15 +78,15 @@ func latencyCells(latency simulation.Latency) string {
 	if latency.Matches == 0 {
 		return "0\t-\t-\t-\t-"
 	}
-	return fmt.Sprintf("%d\t%d ms\t%d ms\t%d ms\t%d ms", latency.Matches, latency.Median, latency.Highest, latency.MedianGap, latency.HighestGap)
+	return fmt.Sprintf("%d\t%d ms\t%d ms\t%d ms\t%d ms", latency.Matches, latency.Median, latency.P95, latency.MedianGap, latency.P95Gap)
 }
 
 func waitCells(wait simulation.Wait) string {
-	average, longest := "-", "-"
+	average, p95 := "-", "-"
 	if wait.NeverMatched < wait.Players {
-		average, longest = wait.Average.Round(time.Second).String(), wait.Longest.Round(time.Second).String()
+		average, p95 = wait.Average.Round(time.Second).String(), wait.P95.Round(time.Second).String()
 	}
-	return average + "\t" + longest + "\t" + percent(wait.NeverMatched, wait.Players)
+	return average + "\t" + p95 + "\t" + percent(wait.NeverMatched, wait.Players)
 }
 
 func percent(part, total int) string {

@@ -22,17 +22,17 @@ type Report struct {
 }
 
 type Latency struct {
-	Matches    int
-	Median     int
-	Highest    int
-	MedianGap  int
-	HighestGap int
+	Matches   int
+	Median    int
+	P95       int
+	MedianGap int
+	P95Gap    int
 }
 
 type Wait struct {
 	Players      int
 	Average      time.Duration
-	Longest      time.Duration
+	P95          time.Duration
 	NeverMatched int
 }
 
@@ -73,7 +73,7 @@ func (r *Report) Wait(groupSizes ...int) Wait {
 	if len(waits) > 0 {
 		slices.Sort(waits)
 		result.Average = total / time.Duration(len(waits))
-		result.Longest = percentile(waits, 95)
+		result.P95 = percentile(waits, 95)
 	}
 	return result
 }
@@ -90,11 +90,11 @@ func (r *Report) Latency(regions ...matchmaking.Region) Latency {
 	slices.Sort(latencies)
 	slices.Sort(gaps)
 	return Latency{
-		Matches:    len(gaps),
-		Median:     percentile(latencies, 50),
-		Highest:    percentile(latencies, 95),
-		MedianGap:  percentile(gaps, 50),
-		HighestGap: percentile(gaps, 95),
+		Matches:   len(gaps),
+		Median:    percentile(latencies, 50),
+		P95:       percentile(latencies, 95),
+		MedianGap: percentile(gaps, 50),
+		P95Gap:    percentile(gaps, 95),
 	}
 }
 
