@@ -26,6 +26,7 @@ goals:
     ideal: 35
     limit: 70
     groupBonus: {2: 25}
+regions: {names: [sa-east, us-east], ideal: 80, limit: 160}
 `
 
 func TestParseRules(t *testing.T) {
@@ -39,6 +40,7 @@ func TestParseRules(t *testing.T) {
 			{Signal: "skill", Measure: matchmaking.MeasureSpread, Ideal: 400, Limit: matchmaking.NoLimit},
 			{Signal: "skill", Measure: matchmaking.MeasureBalance, Ideal: 35, Limit: 70, GroupBonus: map[int]float64{2: 25}},
 		},
+		Regions: matchmaking.Regions{Names: []matchmaking.Region{"sa-east", "us-east"}, Ideal: 80, Limit: 160},
 	}
 
 	got, err := config.ParseRules([]byte(ranked))
@@ -62,6 +64,7 @@ func TestParseRulesRejectsMistakes(t *testing.T) {
 		{"unknown field in a goal", "limit", "limits", "limits"},
 		{"duration without a unit", "90s", "90", "time.Duration"},
 		{"team size that is not a number", "teamSize: 5", "teamSize: five", "five"},
+		{"unknown field in the regions", "names", "name", "name"},
 		{"unknown measure", "balance", "average", "goal 2 must have spread or balance"},
 		{"goal without a measure", "    measure: spread\n", "", "goal 1 must have spread or balance"},
 	}
