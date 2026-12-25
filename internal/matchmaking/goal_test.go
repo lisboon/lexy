@@ -187,6 +187,7 @@ func TestFormMatchesWithGoals(t *testing.T) {
 			{1, signals{"skill": 1540, "healers": 0}},
 		}, late, "1 v 2"},
 		{"each player counts the same in a team", exactly(2), exactly(3), []matchmaking.Goal{fair}, []group{skilled(2, 1400), skilled(1, 1700), skilled(3, 1500)}, soon, "0+1 v 2"},
+		{"another team of friends when the older groups do not balance", exactly(2), exactly(3), []matchmaking.Goal{fair}, []group{skilled(3, 1510), skilled(2, 1580), skilled(1, 1540), skilled(3, 1540)}, late, "0 v 3"},
 		{"friends without a bonus", exactly(2), exactly(2), []matchmaking.Goal{fair}, []group{skilled(2, 1500), skilled(1, 1600), skilled(1, 1600)}, late, ""},
 		{"friends with a bonus face stronger players", exactly(2), exactly(2), []matchmaking.Goal{withBonus(fair, friends)}, []group{skilled(2, 1500), skilled(1, 1600), skilled(1, 1600)}, soon, "0 v 1+2"},
 	}

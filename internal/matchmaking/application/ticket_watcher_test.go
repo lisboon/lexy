@@ -63,6 +63,33 @@ func TestGetTicketWaits(t *testing.T) {
 	}
 }
 
+func TestGetTicketReportsWhatEndedTheWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tickets := &fakeTickets{ticket: ticket(t, "1"), settled: []matchmaking.TicketID{"1"}}
+		watcher := application.NewTicketWatcher(tickets, now)
+		answered := make(chan matchmaking.Status, 1)
+		go func() {
+			progress, err := application.NewGetTicketHandler(tickets, watcher, now).Handle(t.Context(), "1", application.MaxWait)
+			if err != nil {
+				t.Errorf("Handle: %v", err)
+			}
+			answered <- progress.Status
+		}()
+		synctest.Wait()
+
+		if err := tickets.ticket.Cancel(start); err != nil {
+			t.Fatalf("Cancel: %v", err)
+		}
+		if err := watcher.Check(t.Context()); err != nil {
+			t.Fatalf("Check: %v", err)
+		}
+
+		if got := <-answered; got != matchmaking.StatusCancelled {
+			t.Fatalf("status = %v, want %v", got, matchmaking.StatusCancelled)
+		}
+	})
+}
+
 func TestOneCallerLeavingKeepsTheOthersWaiting(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tickets := &fakeTickets{settled: []matchmaking.TicketID{"1"}}

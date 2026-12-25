@@ -32,6 +32,7 @@ var expectedErrors = []struct {
 	{matchmaking.ErrPlayerWaiting, connect.CodeFailedPrecondition},
 	{matchmaking.ErrTicketMatched, connect.CodeFailedPrecondition},
 	{matchmaking.ErrTicketExpired, connect.CodeFailedPrecondition},
+	{matchmaking.ErrTicketCancelled, connect.CodeFailedPrecondition},
 }
 
 type server struct {
@@ -67,6 +68,9 @@ func (s *server) CreateTicket(ctx context.Context, request *matchmakingv1.Create
 
 func (s *server) GetTicket(ctx context.Context, request *matchmakingv1.GetTicketRequest) (*matchmakingv1.GetTicketResponse, error) {
 	progress, err := s.getTicket.Handle(ctx, request.GetTicketId(), time.Duration(request.GetWaitSeconds())*time.Second)
+	if err != nil && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if err != nil {
 		return nil, s.failure(ctx, "get ticket", request.GetTicketId(), err)
 	}
@@ -85,9 +89,6 @@ func (s *server) failure(ctx context.Context, action, ticketID string, err error
 		if errors.Is(err, expected.err) {
 			return connect.NewError(expected.code, expected.err.Error())
 		}
-	}
-	if errors.Is(ctx.Err(), context.Canceled) {
-		return connect.NewError(connect.CodeCanceled, "the caller canceled the request")
 	}
 	s.logger.ErrorContext(ctx, action+" failed", "ticket_id", ticketID, "error", err)
 	return connect.NewError(connect.CodeUnavailable, "the request was not confirmed, send it again")

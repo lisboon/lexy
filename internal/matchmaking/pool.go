@@ -6,16 +6,18 @@ import (
 )
 
 type pool struct {
-	tickets []*Ticket
-	bySize  [][]int
-	taken   []int
+	tickets      []*Ticket
+	bySize       [][]int
+	taken        []int
+	largestFirst bool
 }
 
-func newPool(tickets []*Ticket, maxSize int) *pool {
+func newPool(tickets []*Ticket, maxSize int, largestFirst bool) *pool {
 	p := &pool{
-		tickets: tickets,
-		bySize:  make([][]int, maxSize+1),
-		taken:   make([]int, maxSize+1),
+		tickets:      tickets,
+		bySize:       make([][]int, maxSize+1),
+		taken:        make([]int, maxSize+1),
+		largestFirst: largestFirst,
 	}
 	for i, ticket := range tickets {
 		size := len(ticket.players)
@@ -35,7 +37,7 @@ func (p *pool) rest() []*Ticket {
 }
 
 func (p *pool) takeTeam(size Range, fill int, canStart func(*Ticket) bool) Team {
-	for _, first := range p.sizesByAge(size.Max) {
+	for _, first := range p.sizesInOrder(size.Max) {
 		if !canStart(p.oldest(first)) {
 			continue
 		}
@@ -52,7 +54,7 @@ func (p *pool) takeTeam(size Range, fill int, canStart func(*Ticket) bool) Team 
 func (p *pool) takeExactly(players int) []*Ticket {
 	var tickets []*Ticket
 	for players > 0 {
-		for _, size := range p.sizesByAge(players) {
+		for _, size := range p.sizesInOrder(players) {
 			ticket := p.take(size)
 			rest := players - size
 			if p.reachableSums(rest)>>rest == 1 {
@@ -76,7 +78,7 @@ func (p *pool) reachableSums(limit int) uint64 {
 	return reachable & (1<<(limit+1) - 1)
 }
 
-func (p *pool) sizesByAge(maxSize int) []int {
+func (p *pool) sizesInOrder(maxSize int) []int {
 	var sizes []int
 	for size := 1; size <= maxSize; size++ {
 		if p.left(size) > 0 {
@@ -84,6 +86,9 @@ func (p *pool) sizesByAge(maxSize int) []int {
 		}
 	}
 	slices.SortFunc(sizes, func(a, b int) int {
+		if p.largestFirst {
+			return b - a
+		}
 		return p.bySize[a][p.taken[a]] - p.bySize[b][p.taken[b]]
 	})
 	return sizes

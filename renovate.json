@@ -71,7 +71,7 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["internal/inventory/postgres/repository_test.go"],
+      "managerFilePatterns": ["internal/platform/postgrestest/postgrestest.go"],
       "matchStrings": ["\"(?<depName>postgres):(?<currentValue>[^\"]+)\""],
       "datasourceTemplate": "docker"
     }

@@ -12,6 +12,18 @@ type lineup struct {
 	goals []Goal
 }
 
+func (l *lineup) settle(overdue bool, minTeams int) []Team {
+	for len(l.teams) >= minTeams {
+		for l.improve() {
+		}
+		if l.meets(overdue) {
+			return l.teams
+		}
+		l.dropOutlier()
+	}
+	return nil
+}
+
 func (l *lineup) meets(overdue bool) bool {
 	for _, goal := range l.goals {
 		if _, _, difference := goal.compare(l.teams); difference > goal.accepted(overdue) {

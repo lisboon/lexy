@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 )
@@ -13,6 +14,7 @@ const (
 	readTimeout       = 10 * time.Second
 	idleTimeout       = 2 * time.Minute
 	shutdownTimeout   = 20 * time.Second
+	maxStreams        = 10_000
 )
 
 func New(address string, writeTimeout time.Duration, handler http.Handler) *http.Server {
@@ -26,6 +28,7 @@ func New(address string, writeTimeout time.Duration, handler http.Handler) *http
 		Addr:              address,
 		Handler:           mux,
 		Protocols:         protocols,
+		HTTP2:             &http.HTTP2Config{MaxConcurrentStreams: maxStreams},
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
@@ -34,13 +37,17 @@ func New(address string, writeTimeout time.Duration, handler http.Handler) *http
 }
 
 func Serve(ctx context.Context, logger *slog.Logger, server *http.Server) error {
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", server.Addr)
+	if err != nil {
+		return err
+	}
 	failed := make(chan error, 1)
-	go func() { failed <- server.ListenAndServe() }()
+	go func() { failed <- server.Serve(listener) }()
 	logger.Info("service started", "address", server.Addr)
 
 	select {
 	case err := <-failed:
-		return fmt.Errorf("listen: %w", err)
+		return fmt.Errorf("serve: %w", err)
 	case <-ctx.Done():
 	}
 

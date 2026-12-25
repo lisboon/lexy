@@ -72,14 +72,15 @@ SET owner = excluded.owner, expires_at = excluded.expires_at
 WHERE queue_leases.owner = excluded.owner
   OR queue_leases.expires_at <= now();
 
--- name: LockWaitingTickets :many
-SELECT id
+-- name: LockWaitingPlayers :many
+SELECT tickets.id
 FROM tickets
-WHERE id = ANY (@ids::text[])
-  AND expires_at > @now
-  AND match_id IS NULL
-  AND NOT cancelled
-ORDER BY id
+JOIN waiting_players ON waiting_players.ticket_id = tickets.id
+WHERE tickets.id = ANY (@ids::text[])
+  AND tickets.expires_at > @now
+  AND tickets.match_id IS NULL
+  AND NOT tickets.cancelled
+ORDER BY waiting_players.player_id
 FOR UPDATE SKIP LOCKED;
 
 -- name: InsertMatches :exec

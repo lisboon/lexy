@@ -8,6 +8,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -139,6 +140,23 @@ func TestRepeatedTicketIsCreatedOnce(t *testing.T) {
 	}
 }
 
+func TestTicketThatLeftTheQueueIsNotCreatedAgain(t *testing.T) {
+	service := newService(t)
+	service.mustCreate(t, "cancelled", "a")
+	service.mustCreate(t, "expired", "b")
+	if err := service.cancel(t.Context(), "cancelled"); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+
+	if err := service.create(t.Context(), "cancelled", "a"); !errors.Is(err, matchmaking.ErrTicketCancelled) {
+		t.Errorf("cancelled = %v, want %v", err, matchmaking.ErrTicketCancelled)
+	}
+	service.now = service.now.Add(time.Minute)
+	if err := service.create(t.Context(), "expired", "b"); !errors.Is(err, matchmaking.ErrTicketExpired) {
+		t.Errorf("expired = %v, want %v", err, matchmaking.ErrTicketExpired)
+	}
+}
+
 func TestPlayerWaitsInOneTicket(t *testing.T) {
 	service := newService(t)
 	service.mustCreate(t, "1", "a", "b")
@@ -252,6 +270,68 @@ func TestMatchIsDroppedWhenATicketLeaves(t *testing.T) {
 	service.assertStatus(t, string(matches[1].Teams[0][0].ID()), matchmaking.StatusMatched)
 }
 
+func TestTicketThatExpiresDuringTheRoundIsNotMatched(t *testing.T) {
+	service := newService(t)
+	service.mustCreate(t, "1", "a", "b")
+	service.mustCreate(t, "2", "c", "d")
+	tickets, err := service.repository.ListWaitingTickets(t.Context(), "ranked", service.now)
+	if err != nil {
+		t.Fatalf("ListWaitingTickets: %v", err)
+	}
+	matches := service.queue.FormMatches(tickets, service.now)
+
+	saved, err := service.repository.SaveMatches(t.Context(), "ranked", matches, service.now.Add(time.Minute))
+
+	if len(matches) != 1 || saved != 0 || err != nil {
+		t.Fatalf("saved %d of %d matches, err = %v, want 0 of 1", saved, len(matches), err)
+	}
+}
+
+func TestCancelWaitsForAMatchBeingSaved(t *testing.T) {
+	service := newService(t)
+	service.mustCreate(t, "1", "a")
+	saving, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
+	}
+	defer func() { _ = saving.Rollback(context.Background()) }()
+	if _, err := saving.Exec(t.Context(), "INSERT INTO matches (id, queue, formed_at) VALUES ('match', 'ranked', now())"); err != nil {
+		t.Fatalf("insert match: %v", err)
+	}
+	if _, err := saving.Exec(t.Context(), "UPDATE tickets SET match_id = 'match', team = 0"); err != nil {
+		t.Fatalf("update ticket: %v", err)
+	}
+	cancelled := make(chan error, 1)
+
+	go func() { cancelled <- service.cancel(t.Context(), "1") }()
+	for count(t, "SELECT count(*) FROM pg_locks WHERE NOT granted") == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if err := saving.Commit(t.Context()); err != nil {
+		t.Fatalf("Commit: %v", err)
+	}
+
+	if err := <-cancelled; !errors.Is(err, matchmaking.ErrTicketMatched) {
+		t.Fatalf("cancel = %v, want %v", err, matchmaking.ErrTicketMatched)
+	}
+}
+
+func TestTicketThatLostAPlayerIsNotMatched(t *testing.T) {
+	behind := newService(t)
+	behind.mustCreate(t, "1", "a", "b")
+	behind.mustCreate(t, "2", "c", "d")
+	ahead := *behind
+	ahead.now = behind.now.Add(time.Minute)
+	ahead.mustCreate(t, "3", "b", "e")
+
+	if saved, err := behind.form(t.Context()); saved != 0 || err != nil {
+		t.Fatalf("form = %d, %v, want no match", saved, err)
+	}
+
+	ahead.assertStatus(t, "1", matchmaking.StatusExpired)
+	ahead.assertStatus(t, "3", matchmaking.StatusWaiting)
+}
+
 func TestInstancesNeverSaveTheSameTicket(t *testing.T) {
 	service := newService(t)
 	for _, id := range []string{"1", "2", "3", "4"} {
@@ -290,8 +370,19 @@ func TestOneInstanceLeasesTheQueue(t *testing.T) {
 
 	assertLease(first, "ranked", true)
 	assertLease(first, "ranked", true)
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatalf("Hostname: %v", err)
+	}
+	var owner string
+	if err := pool.QueryRow(t.Context(), "SELECT owner FROM queue_leases").Scan(&owner); err != nil || !strings.HasPrefix(owner, host+"-") {
+		t.Fatalf("owner = %q, err = %v, want it to start with %q", owner, err, host)
+	}
 	assertLease(second, "ranked", false)
 	assertLease(second, "casual", true)
+	if got := count(t, "SELECT count(*) FROM queue_leases WHERE expires_at > now() + interval '3 seconds'"); got != 0 {
+		t.Fatalf("%d leases last more than 3 seconds, want 0", got)
+	}
 	if _, err := pool.Exec(t.Context(), "UPDATE queue_leases SET expires_at = now()"); err != nil {
 		t.Fatalf("expire leases: %v", err)
 	}
@@ -330,6 +421,7 @@ func TestConcurrentTicketsOfTheSamePlayers(t *testing.T) {
 
 func TestMatchesStayWholeWhenConnectionsDie(t *testing.T) {
 	const tickets, instances = 400, 3
+	t.Cleanup(pool.Reset)
 	service := newService(t)
 	service.now = time.Now()
 	ctx, stop := context.WithTimeout(t.Context(), time.Minute)

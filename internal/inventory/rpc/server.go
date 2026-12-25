@@ -57,8 +57,8 @@ func (s *server) GetInventory(ctx context.Context, request *inventoryv1.GetInven
 	if errors.Is(err, inventory.ErrInvalidPlayerID) || errors.Is(err, application.ErrInvalidPageSize) || errors.Is(err, application.ErrInvalidPageToken) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
 	}
-	if err != nil && errors.Is(ctx.Err(), context.Canceled) {
-		return nil, connect.NewError(connect.CodeCanceled, "the caller canceled the request")
+	if err != nil && ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 	if err != nil {
 		s.logger.ErrorContext(ctx, "get inventory failed", "player_id", request.GetPlayerId(), "error", err)
