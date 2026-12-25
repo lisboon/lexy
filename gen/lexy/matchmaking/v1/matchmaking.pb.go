@@ -82,6 +82,7 @@ type CreateTicketRequest struct {
 	Queue         string                 `protobuf:"bytes,2,opt,name=queue,proto3" json:"queue,omitempty"`
 	PlayerIds     []string               `protobuf:"bytes,3,rep,name=player_ids,json=playerIds,proto3" json:"player_ids,omitempty"`
 	Signals       map[string]float64     `protobuf:"bytes,4,rep,name=signals,proto3" json:"signals,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"`
+	LatenciesMs   map[string]int32       `protobuf:"bytes,5,rep,name=latencies_ms,json=latenciesMs,proto3" json:"latencies_ms,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -140,6 +141,13 @@ func (x *CreateTicketRequest) GetPlayerIds() []string {
 func (x *CreateTicketRequest) GetSignals() map[string]float64 {
 	if x != nil {
 		return x.Signals
+	}
+	return nil
+}
+
+func (x *CreateTicketRequest) GetLatenciesMs() map[string]int32 {
+	if x != nil {
+		return x.LatenciesMs
 	}
 	return nil
 }
@@ -288,6 +296,7 @@ type Match struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MatchId       string                 `protobuf:"bytes,1,opt,name=match_id,json=matchId,proto3" json:"match_id,omitempty"`
 	Teams         []*Team                `protobuf:"bytes,2,rep,name=teams,proto3" json:"teams,omitempty"`
+	Region        string                 `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -334,6 +343,13 @@ func (x *Match) GetTeams() []*Team {
 		return x.Teams
 	}
 	return nil
+}
+
+func (x *Match) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
 }
 
 type Team struct {
@@ -464,26 +480,31 @@ var File_lexy_matchmaking_v1_matchmaking_proto protoreflect.FileDescriptor
 
 const file_lexy_matchmaking_v1_matchmaking_proto_rawDesc = "" +
 	"\n" +
-	"%lexy/matchmaking/v1/matchmaking.proto\x12\x13lexy.matchmaking.v1\"\xf4\x01\n" +
+	"%lexy/matchmaking/v1/matchmaking.proto\x12\x13lexy.matchmaking.v1\"\x92\x03\n" +
 	"\x13CreateTicketRequest\x12\x1b\n" +
 	"\tticket_id\x18\x01 \x01(\tR\bticketId\x12\x14\n" +
 	"\x05queue\x18\x02 \x01(\tR\x05queue\x12\x1d\n" +
 	"\n" +
 	"player_ids\x18\x03 \x03(\tR\tplayerIds\x12O\n" +
-	"\asignals\x18\x04 \x03(\v25.lexy.matchmaking.v1.CreateTicketRequest.SignalsEntryR\asignals\x1a:\n" +
+	"\asignals\x18\x04 \x03(\v25.lexy.matchmaking.v1.CreateTicketRequest.SignalsEntryR\asignals\x12\\\n" +
+	"\flatencies_ms\x18\x05 \x03(\v29.lexy.matchmaking.v1.CreateTicketRequest.LatenciesMsEntryR\vlatenciesMs\x1a:\n" +
 	"\fSignalsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01\"\x16\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01\x1a>\n" +
+	"\x10LatenciesMsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\x16\n" +
 	"\x14CreateTicketResponse\"R\n" +
 	"\x10GetTicketRequest\x12\x1b\n" +
 	"\tticket_id\x18\x01 \x01(\tR\bticketId\x12!\n" +
 	"\fwait_seconds\x18\x02 \x01(\x05R\vwaitSeconds\"\x80\x01\n" +
 	"\x11GetTicketResponse\x129\n" +
 	"\x06status\x18\x01 \x01(\x0e2!.lexy.matchmaking.v1.TicketStatusR\x06status\x120\n" +
-	"\x05match\x18\x02 \x01(\v2\x1a.lexy.matchmaking.v1.MatchR\x05match\"S\n" +
+	"\x05match\x18\x02 \x01(\v2\x1a.lexy.matchmaking.v1.MatchR\x05match\"k\n" +
 	"\x05Match\x12\x19\n" +
 	"\bmatch_id\x18\x01 \x01(\tR\amatchId\x12/\n" +
-	"\x05teams\x18\x02 \x03(\v2\x19.lexy.matchmaking.v1.TeamR\x05teams\"%\n" +
+	"\x05teams\x18\x02 \x03(\v2\x19.lexy.matchmaking.v1.TeamR\x05teams\x12\x16\n" +
+	"\x06region\x18\x03 \x01(\tR\x06region\"%\n" +
 	"\x04Team\x12\x1d\n" +
 	"\n" +
 	"player_ids\x18\x01 \x03(\tR\tplayerIds\"2\n" +
@@ -515,7 +536,7 @@ func file_lexy_matchmaking_v1_matchmaking_proto_rawDescGZIP() []byte {
 }
 
 var file_lexy_matchmaking_v1_matchmaking_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_lexy_matchmaking_v1_matchmaking_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_lexy_matchmaking_v1_matchmaking_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_lexy_matchmaking_v1_matchmaking_proto_goTypes = []any{
 	(TicketStatus)(0),            // 0: lexy.matchmaking.v1.TicketStatus
 	(*CreateTicketRequest)(nil),  // 1: lexy.matchmaking.v1.CreateTicketRequest
@@ -527,23 +548,25 @@ var file_lexy_matchmaking_v1_matchmaking_proto_goTypes = []any{
 	(*CancelTicketRequest)(nil),  // 7: lexy.matchmaking.v1.CancelTicketRequest
 	(*CancelTicketResponse)(nil), // 8: lexy.matchmaking.v1.CancelTicketResponse
 	nil,                          // 9: lexy.matchmaking.v1.CreateTicketRequest.SignalsEntry
+	nil,                          // 10: lexy.matchmaking.v1.CreateTicketRequest.LatenciesMsEntry
 }
 var file_lexy_matchmaking_v1_matchmaking_proto_depIdxs = []int32{
-	9, // 0: lexy.matchmaking.v1.CreateTicketRequest.signals:type_name -> lexy.matchmaking.v1.CreateTicketRequest.SignalsEntry
-	0, // 1: lexy.matchmaking.v1.GetTicketResponse.status:type_name -> lexy.matchmaking.v1.TicketStatus
-	5, // 2: lexy.matchmaking.v1.GetTicketResponse.match:type_name -> lexy.matchmaking.v1.Match
-	6, // 3: lexy.matchmaking.v1.Match.teams:type_name -> lexy.matchmaking.v1.Team
-	1, // 4: lexy.matchmaking.v1.MatchmakingService.CreateTicket:input_type -> lexy.matchmaking.v1.CreateTicketRequest
-	3, // 5: lexy.matchmaking.v1.MatchmakingService.GetTicket:input_type -> lexy.matchmaking.v1.GetTicketRequest
-	7, // 6: lexy.matchmaking.v1.MatchmakingService.CancelTicket:input_type -> lexy.matchmaking.v1.CancelTicketRequest
-	2, // 7: lexy.matchmaking.v1.MatchmakingService.CreateTicket:output_type -> lexy.matchmaking.v1.CreateTicketResponse
-	4, // 8: lexy.matchmaking.v1.MatchmakingService.GetTicket:output_type -> lexy.matchmaking.v1.GetTicketResponse
-	8, // 9: lexy.matchmaking.v1.MatchmakingService.CancelTicket:output_type -> lexy.matchmaking.v1.CancelTicketResponse
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	9,  // 0: lexy.matchmaking.v1.CreateTicketRequest.signals:type_name -> lexy.matchmaking.v1.CreateTicketRequest.SignalsEntry
+	10, // 1: lexy.matchmaking.v1.CreateTicketRequest.latencies_ms:type_name -> lexy.matchmaking.v1.CreateTicketRequest.LatenciesMsEntry
+	0,  // 2: lexy.matchmaking.v1.GetTicketResponse.status:type_name -> lexy.matchmaking.v1.TicketStatus
+	5,  // 3: lexy.matchmaking.v1.GetTicketResponse.match:type_name -> lexy.matchmaking.v1.Match
+	6,  // 4: lexy.matchmaking.v1.Match.teams:type_name -> lexy.matchmaking.v1.Team
+	1,  // 5: lexy.matchmaking.v1.MatchmakingService.CreateTicket:input_type -> lexy.matchmaking.v1.CreateTicketRequest
+	3,  // 6: lexy.matchmaking.v1.MatchmakingService.GetTicket:input_type -> lexy.matchmaking.v1.GetTicketRequest
+	7,  // 7: lexy.matchmaking.v1.MatchmakingService.CancelTicket:input_type -> lexy.matchmaking.v1.CancelTicketRequest
+	2,  // 8: lexy.matchmaking.v1.MatchmakingService.CreateTicket:output_type -> lexy.matchmaking.v1.CreateTicketResponse
+	4,  // 9: lexy.matchmaking.v1.MatchmakingService.GetTicket:output_type -> lexy.matchmaking.v1.GetTicketResponse
+	8,  // 10: lexy.matchmaking.v1.MatchmakingService.CancelTicket:output_type -> lexy.matchmaking.v1.CancelTicketResponse
+	8,  // [8:11] is the sub-list for method output_type
+	5,  // [5:8] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_lexy_matchmaking_v1_matchmaking_proto_init() }
@@ -557,7 +580,7 @@ func file_lexy_matchmaking_v1_matchmaking_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lexy_matchmaking_v1_matchmaking_proto_rawDesc), len(file_lexy_matchmaking_v1_matchmaking_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
