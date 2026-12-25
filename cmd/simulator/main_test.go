@@ -28,6 +28,14 @@ signals:
   playstyle: {uniform: {min: 0, max: 1}}
   healer: {weights: {0: 4, 1: 1}}
 `
+	twoRegions = `
+regions: {names: [sa-east, us-east, mars], ideal: 80, limit: 160}
+`
+	twoCountries = `
+locations:
+  brazil: {weight: 1, latencies: {sa-east: 20, us-east: 130}}
+  canada: {weight: 1, latencies: {sa-east: 150, us-east: 40}}
+`
 )
 
 var betweenCells = regexp.MustCompile(` {2,}`)
@@ -67,15 +75,33 @@ func TestSimulatorComparesTheQueueWithItsVariations(t *testing.T) {
 		"skill balance":         1,
 		"1":                     4,
 		"Any":                   4,
-		"As configured":         4,
-		"Patience of 15s":       4,
-		"Patience of 1m0s":      4,
-		"Without skill spread":  4,
-		"Without skill balance": 4,
+		"As configured":         5,
+		"Patience of 15s":       5,
+		"Patience of 1m0s":      5,
+		"Without skill spread":  5,
+		"Without skill balance": 5,
 	} {
 		if got := len(rows[name]); got != cells {
 			t.Errorf("%q has %d cells, want %d in:\n%s", name, got, cells, output)
 		}
+	}
+}
+
+func TestSimulatorShowsTheLatencyOfEachRegion(t *testing.T) {
+	output, err := runWith(t, duel+twoRegions, solos+twoCountries, time.Minute)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	rows := rowsOf(output)
+	if near, far := rows["Only the nearest region"], rows["As configured"]; near[4] != "40 ms" || far[4] != "130 ms" {
+		t.Fatalf("95%% latency = %s in the nearest region and %s as configured, want 40 ms and 130 ms:\n%s", near[4], far[4], output)
+	}
+	if got := rows["sa-east"]; len(got) != 5 || got[1] != "20 ms" || got[2] != "150 ms" || got[4] != "130 ms" {
+		t.Fatalf("sa-east = %v, want brazilians and some canadians", got)
+	}
+	if got := strings.Join(rows["mars"], " "); got != "0 - - - -" {
+		t.Fatalf("mars = %q, want no matches", got)
 	}
 }
 
@@ -89,11 +115,11 @@ func TestSimulatorPointsAtAnImpossibleGoal(t *testing.T) {
 
 	rows := rowsOf(output)
 	for _, name := range []string{"As configured", "Without skill balance"} {
-		if got := strings.Join(rows[name], " "); got != "- - - 100.0%" {
+		if got := strings.Join(rows[name], " "); got != "- - - 100.0% -" {
 			t.Fatalf("%s = %q, want nobody matched", name, got)
 		}
 	}
-	if got := rows["Without skill spread"]; len(got) != 4 || got[3] != "0.0%" {
+	if got := rows["Without skill spread"]; len(got) != 5 || got[3] != "0.0%" {
 		t.Fatalf("without the goal = %v, want everybody matched", got)
 	}
 }

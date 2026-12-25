@@ -195,6 +195,44 @@ func TestDayCountsAMatchAsIdealOnlyWhenEveryGoalIs(t *testing.T) {
 	}
 }
 
+func duelInRegions(t *testing.T, ideal, limit int) matchmaking.Queue {
+	t.Helper()
+	two, solo := matchmaking.Range{Min: 2, Max: 2}, matchmaking.Range{Min: 1, Max: 1}
+	queue, err := matchmaking.NewQueue(matchmaking.Rules{
+		Name: "duel", Teams: two, TeamSize: solo, Patience: time.Minute, TicketLifetime: 5 * time.Minute,
+		Regions: matchmaking.Regions{Names: []matchmaking.Region{"sa", "us"}, Ideal: ideal, Limit: limit},
+	})
+	if err != nil {
+		t.Fatalf("NewQueue: %v", err)
+	}
+	return queue
+}
+
+func TestDayMeasuresTheLatency(t *testing.T) {
+	players := solos(20, nil)
+	players.Locations = map[string]simulation.Location{
+		"brazil": {Weight: 3, Latencies: map[matchmaking.Region]int{"sa": 20, "us": 130}},
+		"texas":  {Weight: 1, Latencies: map[matchmaking.Region]int{"sa": 140, "us": 50}},
+	}
+
+	near := simulate(t, duelInRegions(t, 80, 80), nil, players)
+	far := simulate(t, duelInRegions(t, 200, 200), nil, players)
+
+	brazil, texas := near.Latency("sa"), near.Latency("us")
+	if want := (simulation.Latency{Matches: brazil.Matches, Median: 20, Highest: 20}); brazil != want || !isAbout(float64(brazil.Matches), 10_800) {
+		t.Fatalf("sa = %+v, want about 10800 matches of brazilians", brazil)
+	}
+	if want := (simulation.Latency{Matches: texas.Matches, Median: 50, Highest: 50}); texas != want || texas.Matches == 0 {
+		t.Fatalf("us = %+v, want only texans", texas)
+	}
+	if got := far.Latency("sa", "us"); got.Matches != far.Matches || got.Median != 20 || got.Highest < 130 || got.HighestGap < 80 {
+		t.Fatalf("latency = %+v of %d matches, want players far from their region", got, far.Matches)
+	}
+	if got := near.Latency("eu"); got != (simulation.Latency{}) {
+		t.Fatalf("eu = %+v, want no matches", got)
+	}
+}
+
 func TestDayStopsWhenNobodyCanPlay(t *testing.T) {
 	impossible := matchmaking.Goal{Signal: "skill", Ideal: 1e-9, Limit: 1e-9}
 	players := solos(100, signals{"skill": simulation.Uniform{Min: 0, Max: 1}})
@@ -259,6 +297,9 @@ func TestDayRejectsInvalidPlayers(t *testing.T) {
 		{"weights that total zero", skill(simulation.Weights[float64]{1: 0}), simulation.ErrInvalidWeights},
 		{"negative deviation", skill(simulation.Normal{Deviation: -1}), simulation.ErrInvalidDeviation},
 		{"minimum above the maximum", skill(simulation.Uniform{Min: 2, Max: 1}), simulation.ErrInvalidRange},
+		{"negative weight of a location", func(players *simulation.Players) {
+			players.Locations = map[string]simulation.Location{"brazil": {Weight: 1}, "texas": {Weight: -1}}
+		}, simulation.ErrInvalidWeights},
 		{"no value for a goal", func(*simulation.Players) {}, matchmaking.ErrMissingSignal},
 	}
 	queue := duel(t, matchmaking.Goal{Signal: "skill", Ideal: 1, Limit: 1})
