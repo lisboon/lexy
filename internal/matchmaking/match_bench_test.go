@@ -48,7 +48,7 @@ func manyTickets(b *testing.B, queue matchmaking.Queue, count, maxGroup int) []*
 			"skill":     1000 + 1000*float64(i*7919%count)/float64(count),
 			"playstyle": float64(i*6101%count) / float64(count),
 		}
-		ticket, err := queue.NewTicket("ticket", players[:1+i/7%maxGroup], sent, start)
+		ticket, err := queue.NewTicket(matchmaking.TicketRequest{ID: "ticket", Players: players[:1+i/7%maxGroup], Signals: sent}, start)
 		if err != nil {
 			b.Fatalf("NewTicket: %v", err)
 		}

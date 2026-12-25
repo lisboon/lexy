@@ -109,7 +109,7 @@ func TestNewTicketRejectsInvalidSignals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := queue.NewTicket("1", []matchmaking.PlayerID{"ana"}, tt.signals, start)
+			_, err := queue.NewTicket(matchmaking.TicketRequest{ID: "1", Players: []matchmaking.PlayerID{"ana"}, Signals: tt.signals}, start)
 
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)

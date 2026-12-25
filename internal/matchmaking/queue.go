@@ -91,15 +91,15 @@ func (q Queue) Name() QueueName {
 	return q.name
 }
 
-func (q Queue) NewTicket(id TicketID, players []PlayerID, signals map[Signal]float64, now time.Time) (*Ticket, error) {
-	if !isToken(string(id)) {
+func (q Queue) NewTicket(request TicketRequest, now time.Time) (*Ticket, error) {
+	if !isToken(string(request.ID)) {
 		return nil, ErrInvalidTicketID
 	}
-	if len(players) == 0 || len(players) > q.teamSize.Max {
+	if len(request.Players) == 0 || len(request.Players) > q.teamSize.Max {
 		return nil, ErrInvalidGroup
 	}
-	seen := make(map[PlayerID]struct{}, len(players))
-	for _, player := range players {
+	seen := make(map[PlayerID]struct{}, len(request.Players))
+	for _, player := range request.Players {
 		if !isToken(string(player)) {
 			return nil, ErrInvalidPlayerID
 		}
@@ -110,7 +110,7 @@ func (q Queue) NewTicket(id TicketID, players []PlayerID, signals map[Signal]flo
 	}
 	used := make(map[Signal]float64)
 	for _, goal := range slices.Concat(q.spreads, q.balances) {
-		value, sent := signals[goal.Signal]
+		value, sent := request.Signals[goal.Signal]
 		if !sent {
 			return nil, ErrMissingSignal
 		}
@@ -120,9 +120,9 @@ func (q Queue) NewTicket(id TicketID, players []PlayerID, signals map[Signal]flo
 		used[goal.Signal] = value
 	}
 	return &Ticket{
-		id:        id,
+		id:        request.ID,
 		queue:     q.name,
-		players:   slices.Clone(players),
+		players:   slices.Clone(request.Players),
 		signals:   used,
 		createdAt: now,
 		expiresAt: now.Add(q.ticketLifetime),

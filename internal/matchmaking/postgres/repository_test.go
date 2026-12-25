@@ -64,8 +64,8 @@ func (s *service) clock() time.Time {
 
 func (s *service) create(ctx context.Context, id string, players ...matchmaking.PlayerID) error {
 	queues := map[matchmaking.QueueName]matchmaking.Queue{s.queue.Name(): s.queue}
-	return application.NewCreateTicketHandler(queues, s.repository, s.clock).Handle(ctx, application.TicketRequest{
-		TicketID: id, Queue: "ranked", Players: players, Signals: map[matchmaking.Signal]float64{"skill": 0.1},
+	return application.NewCreateTicketHandler(queues, s.repository, s.clock).Handle(ctx, "ranked", matchmaking.TicketRequest{
+		ID: matchmaking.TicketID(id), Players: players, Signals: map[matchmaking.Signal]float64{"skill": 0.1},
 	})
 }
 

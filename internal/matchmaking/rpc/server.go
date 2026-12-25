@@ -54,11 +54,10 @@ func NewHandler(createTicket *application.CreateTicketHandler, getTicket *applic
 }
 
 func (s *server) CreateTicket(ctx context.Context, request *matchmakingv1.CreateTicketRequest) (*matchmakingv1.CreateTicketResponse, error) {
-	err := s.createTicket.Handle(ctx, application.TicketRequest{
-		TicketID: request.GetTicketId(),
-		Queue:    request.GetQueue(),
-		Players:  toPlayers(request.GetPlayerIds()),
-		Signals:  toSignals(request.GetSignals()),
+	err := s.createTicket.Handle(ctx, matchmaking.QueueName(request.GetQueue()), matchmaking.TicketRequest{
+		ID:      matchmaking.TicketID(request.GetTicketId()),
+		Players: toPlayers(request.GetPlayerIds()),
+		Signals: toSignals(request.GetSignals()),
 	})
 	if err != nil {
 		return nil, s.failure(ctx, "create ticket", request.GetTicketId(), err)

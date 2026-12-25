@@ -58,5 +58,5 @@ func (p Players) arrive(queue matchmaking.Queue, now time.Time, random *rand.Ran
 	for _, signal := range p.signalNames() {
 		signals[signal] = p.Signals[signal].draw(random)
 	}
-	return queue.NewTicket("simulated", group, signals, now)
+	return queue.NewTicket(matchmaking.TicketRequest{ID: "simulated", Players: group, Signals: signals}, now)
 }

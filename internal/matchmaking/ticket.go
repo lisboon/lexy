@@ -25,6 +25,12 @@ type Ticket struct {
 	expiresAt time.Time
 }
 
+type TicketRequest struct {
+	ID      TicketID
+	Players []PlayerID
+	Signals map[Signal]float64
+}
+
 type TicketRecord struct {
 	ID        TicketID
 	Queue     QueueName
