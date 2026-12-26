@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -356,5 +357,25 @@ func testConcurrentBatchesWithTheSameTransactionIDs(t *testing.T) {
 	}
 	if got := queryInt(t, "SELECT count(*) FROM inventories"); got != transactions {
 		t.Errorf("inventories = %d, want %d", got, transactions)
+	}
+}
+
+func TestOldTransactionsAreDeletedAndTheItemsStay(t *testing.T) {
+	handler, repository := newHandler(t), postgres.NewRepository(pool)
+	handle(t, handler, gold("old", "a", 10), gold("new", "a", 5))
+	before := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := pool.Exec(t.Context(), "UPDATE transactions SET created_at = $1 WHERE id = 'old'", before); err != nil {
+		t.Fatalf("age the transaction: %v", err)
+	}
+
+	for _, want := range []int64{1, 0} {
+		if deleted, err := repository.DeleteTransactions(t.Context(), before, 10); deleted != want || err != nil {
+			t.Fatalf("deleted = %d, err = %v, want %d", deleted, err, want)
+		}
+	}
+
+	stacks, err := repository.ListStacks(t.Context(), "a", "", 10)
+	if want := []inventory.Stack{{ItemID: "gold", Quantity: 15}}; !slices.Equal(stacks, want) || err != nil {
+		t.Fatalf("stacks = %v, err = %v, want %v", stacks, err, want)
 	}
 }
