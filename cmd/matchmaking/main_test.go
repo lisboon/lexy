@@ -91,6 +91,7 @@ maxDuration: 1h
 		t.Setenv("LEXY_CLUSTER_FILE", clusters)
 		t.Setenv("LEXY_ADDRESS", address)
 		t.Setenv("LEXY_METRICS_ADDRESS", metricsAddress)
+		t.Setenv("LEXY_DATABASE_MAX_CONNECTIONS", "7")
 		ctx, stop := context.WithCancel(t.Context())
 		stopped := make(chan error, 1)
 		go func() { stopped <- run(ctx, slog.New(slog.DiscardHandler)) }()
@@ -118,7 +119,7 @@ maxDuration: 1h
 			`lexy_task_runs_total{task="form matches of solo"}`,
 			`lexy_task_runs_total{task="delete old matches"}`,
 			`lexy_task_runs_total{task="delete old tickets"}`,
-			`lexy_database_connections_max `,
+			"lexy_database_connections_max 7\n",
 		)
 		alerts, err := os.ReadFile("../../examples/metrics/alerts.yaml")
 		if err != nil {
