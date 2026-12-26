@@ -196,3 +196,38 @@ UPDATE matches
 SET closes_at = NULL
 WHERE matches.id = @id
   AND matches.server IS NOT NULL;
+
+-- name: DeleteMatches :execrows
+WITH old AS (
+  SELECT matches.id
+  FROM matches
+  WHERE matches.formed_at <= @before
+    AND matches.closes_at IS NULL
+  ORDER BY matches.formed_at
+  LIMIT @max_matches
+  FOR UPDATE SKIP LOCKED
+), old_tickets AS (
+  DELETE FROM tickets
+  USING old
+  WHERE tickets.match_id = old.id
+)
+DELETE FROM matches
+USING old
+WHERE matches.id = old.id;
+
+-- name: DeleteUnmatchedTickets :execrows
+WITH old AS (
+  SELECT tickets.id
+  FROM tickets
+  WHERE tickets.expires_at <= @before
+    AND tickets.match_id IS NULL
+  LIMIT @max_tickets
+  FOR UPDATE SKIP LOCKED
+), old_players AS (
+  DELETE FROM waiting_players
+  USING old
+  WHERE waiting_players.ticket_id = old.id
+)
+DELETE FROM tickets
+USING old
+WHERE tickets.id = old.id;

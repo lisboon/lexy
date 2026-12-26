@@ -148,6 +148,69 @@ func (q *Queries) DeleteMatchedPlayers(ctx context.Context, matchID string) erro
 	return err
 }
 
+const deleteMatches = `-- name: DeleteMatches :execrows
+WITH old AS (
+  SELECT matches.id
+  FROM matches
+  WHERE matches.formed_at <= $1
+    AND matches.closes_at IS NULL
+  ORDER BY matches.formed_at
+  LIMIT $2
+  FOR UPDATE SKIP LOCKED
+), old_tickets AS (
+  DELETE FROM tickets
+  USING old
+  WHERE tickets.match_id = old.id
+)
+DELETE FROM matches
+USING old
+WHERE matches.id = old.id
+`
+
+type DeleteMatchesParams struct {
+	Before     time.Time
+	MaxMatches int32
+}
+
+func (q *Queries) DeleteMatches(ctx context.Context, arg DeleteMatchesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMatches, arg.Before, arg.MaxMatches)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteUnmatchedTickets = `-- name: DeleteUnmatchedTickets :execrows
+WITH old AS (
+  SELECT tickets.id
+  FROM tickets
+  WHERE tickets.expires_at <= $1
+    AND tickets.match_id IS NULL
+  LIMIT $2
+  FOR UPDATE SKIP LOCKED
+), old_players AS (
+  DELETE FROM waiting_players
+  USING old
+  WHERE waiting_players.ticket_id = old.id
+)
+DELETE FROM tickets
+USING old
+WHERE tickets.id = old.id
+`
+
+type DeleteUnmatchedTicketsParams struct {
+	Before     time.Time
+	MaxTickets int32
+}
+
+func (q *Queries) DeleteUnmatchedTickets(ctx context.Context, arg DeleteUnmatchedTicketsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUnmatchedTickets, arg.Before, arg.MaxTickets)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteWaitingPlayers = `-- name: DeleteWaitingPlayers :exec
 DELETE FROM waiting_players
 WHERE ticket_id = ANY ($1::text[])

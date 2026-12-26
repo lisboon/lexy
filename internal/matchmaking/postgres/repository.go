@@ -151,6 +151,14 @@ func (r *Repository) SaveMatches(ctx context.Context, queue matchmaking.Queue, m
 	return saved, err
 }
 
+func (r *Repository) DeleteMatches(ctx context.Context, before time.Time, limit int32) (int64, error) {
+	return db.New(r.pool).DeleteMatches(ctx, db.DeleteMatchesParams{Before: before, MaxMatches: limit})
+}
+
+func (r *Repository) DeleteUnmatchedTickets(ctx context.Context, before time.Time, limit int32) (int64, error) {
+	return db.New(r.pool).DeleteUnmatchedTickets(ctx, db.DeleteUnmatchedTicketsParams{Before: before, MaxTickets: limit})
+}
+
 func insertTicket(ctx context.Context, queries *db.Queries, ticket *matchmaking.Ticket) (bool, error) {
 	record := ticket.Record()
 	signals, err := json.Marshal(record.Signals)

@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 )
 
 const deleteInventories = `-- name: DeleteInventories :exec
@@ -32,6 +33,33 @@ type DeleteStacksParams struct {
 func (q *Queries) DeleteStacks(ctx context.Context, arg DeleteStacksParams) error {
 	_, err := q.db.Exec(ctx, deleteStacks, arg.PlayerIds, arg.ItemIds)
 	return err
+}
+
+const deleteTransactions = `-- name: DeleteTransactions :execrows
+WITH old AS (
+  SELECT transactions.id
+  FROM transactions
+  WHERE transactions.created_at <= $1
+  ORDER BY transactions.created_at
+  LIMIT $2
+  FOR UPDATE SKIP LOCKED
+)
+DELETE FROM transactions
+USING old
+WHERE transactions.id = old.id
+`
+
+type DeleteTransactionsParams struct {
+	Before          time.Time
+	MaxTransactions int32
+}
+
+func (q *Queries) DeleteTransactions(ctx context.Context, arg DeleteTransactionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTransactions, arg.Before, arg.MaxTransactions)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const ensureInventories = `-- name: EnsureInventories :many

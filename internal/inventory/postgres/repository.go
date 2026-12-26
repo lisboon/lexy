@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -50,6 +51,10 @@ func (r *Repository) ListStacks(ctx context.Context, playerID inventory.PlayerID
 		stacks[i] = inventory.Stack{ItemID: inventory.ItemID(row.ItemID), Quantity: row.Quantity}
 	}
 	return stacks, nil
+}
+
+func (r *Repository) DeleteTransactions(ctx context.Context, before time.Time, limit int32) (int64, error) {
+	return db.New(r.pool).DeleteTransactions(ctx, db.DeleteTransactionsParams{Before: before, MaxTransactions: limit})
 }
 
 func (r *Repository) updateLedger(ctx context.Context, transactions []inventory.Transaction, update func(*inventory.Ledger)) error {
