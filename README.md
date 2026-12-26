@@ -19,6 +19,7 @@
 - [Getting Started](#getting-started)
 - [Try a Matchmaking Queue](#try-a-matchmaking-queue)
 - [Give Each Match a Server](#give-each-match-a-server)
+- [Run on Kubernetes](#run-on-kubernetes)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
@@ -268,23 +269,21 @@ The game measures the latency to each region, in milliseconds, and the ticket ca
 
 A queue with a `fleet` gives each match a dedicated server from [Agones](https://agones.dev), and `GetTicket` answers with its address.
 
-Requires [kind](https://kind.sigs.k8s.io) and [kubectl](https://kubernetes.io/docs/tasks/tools/). Create a cluster with Agones and three servers:
+Requires [kind](https://kind.sigs.k8s.io) and [kubectl](https://kubernetes.io/docs/tasks/tools/). Stop Docker Compose with `docker compose down`, and create a cluster with Agones:
 
 ```bash
 kind create cluster --name lexy
 kubectl create namespace agones-system
 kubectl create -f https://raw.githubusercontent.com/agones-dev/agones/release-1.63.0/install/yaml/install.yaml
 kubectl wait --for=condition=Available deployment --all -n agones-system --timeout=5m
-kubectl apply -f examples/agones/fleet.yaml -f examples/agones/access.yaml
 ```
 
-Copy what Lexy needs to call it, and start Lexy next to it:
+Start Lexy, a PostgreSQL for tests and three game servers in it:
 
 ```bash
-mkdir -p .cluster
-kubectl get secret lexy -o go-template='{{.data.token | base64decode}}' > .cluster/token
-kubectl get secret lexy -o go-template='{{index .data "ca.crt" | base64decode}}' > .cluster/ca.crt
-docker compose -f compose.yaml -f examples/agones/compose.yaml up -d --build
+kubectl apply -k examples/kubernetes
+kubectl wait --for=condition=Available deployment/lexy-matchmaking --timeout=5m
+kubectl port-forward service/lexy-matchmaking 8081:8080
 ```
 
 Send the two tickets of the [previous section](#try-a-matchmaking-queue). The match now has an address:
@@ -297,25 +296,25 @@ Send the two tickets of the [previous section](#try-a-matchmaking-queue). The ma
 
 ### What the Studio Configures
 
-The [queue](examples/agones/duel.yaml) says the fleet and how long a match can last, from `1m` to `24h`:
+The [queue](examples/kubernetes/duel.yaml) says the fleet and how long a match can last, from `1m` to `24h`:
 
 ```yaml
 fleet: duel-servers
 maxDuration: 30m
 ```
 
-The [cluster file](examples/agones/clusters.yaml) has one cluster for each region. Without regions, it has one cluster, without `region`:
+The [cluster file](examples/kubernetes/clusters.yaml) says where the fleets are. The example uses the cluster where Lexy runs. With regions, it has one cluster for each:
 
 ```yaml
 clusters:
   - region: sa-east
     server: https://sa-east.example.com
     namespace: default
-    tokenFile: /cluster/sa-east/token
-    caFile: /cluster/sa-east/ca.crt
+    tokenFile: /clusters/sa-east/token
+    caFile: /clusters/sa-east/ca.crt
 ```
 
-[`access.yaml`](examples/agones/access.yaml) has the only permissions that Lexy needs: to ask for a server and to delete the servers of a match.
+In each of these clusters, apply [`access.yaml`](deploy/matchmaking/access.yaml), with the only permissions that Lexy needs: to ask for a server and to delete the servers of a match. [`token.yaml`](examples/kubernetes/token.yaml) creates its token and certificate: mount them in the matchmaking pods.
 
 ### What the Game Server Does
 
@@ -334,6 +333,38 @@ Lexy closes a server that is still open at `maxDuration`, so set it above the lo
 * To add the first fleet to a queue, stop every instance before you start one with the new file. An instance with the old file forms matches without a server.
 * Only Lexy can take servers from the fleet of a queue. If another program does, and the game calls `Ready` again instead of `Shutdown`, Lexy can close a server in use.
 * Before you remove a cluster from the file, remove its region from the queues and wait for its matches to end.
+
+---
+
+## Run on Kubernetes
+
+Requires Kubernetes 1.30 or later and PostgreSQL 18, with one database for each service. The user of each database must be able to create tables.
+
+Create one secret for each service, in the namespace of your fleets:
+
+```bash
+kubectl create secret generic lexy-matchmaking \
+  --from-literal=LEXY_DATABASE_URL="postgres://user:password@host:5432/matchmaking" \
+  --from-literal=LEXY_SERVICE_TOKENS="$(openssl rand -hex 32)"
+```
+
+Next to your queue files, write a `kustomization.yaml` and run `kubectl apply -k .`:
+
+```yaml
+resources:
+  - https://github.com/lisboon/lexy//deploy/inventory?ref=v0.1.0
+  - https://github.com/lisboon/lexy//deploy/matchmaking?ref=v0.1.0
+configMapGenerator:
+  - name: lexy-queues
+    files: [duel.yaml, clusters.yaml]
+    literals:
+      - LEXY_QUEUE_FILES=/queues/duel.yaml
+      - LEXY_CLUSTER_FILE=/queues/clusters.yaml
+```
+
+* Game servers in the cluster call `http://lexy-inventory:8080` and `http://lexy-matchmaking:8080`. Outside it, use your ingress, with TLS.
+* To change a queue or the version, edit the files and apply again. The instances are replaced one by one, and each new one applies the migrations before it starts.
+* Leave out a service that you do not use. Leave out `LEXY_CLUSTER_FILE` if no queue has a `fleet`.
 
 ---
 

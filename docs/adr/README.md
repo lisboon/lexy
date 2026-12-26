@@ -28,6 +28,7 @@ One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is n
 | [0020](0020-ask-for-the-server-after-the-match.md) | Ask for the server after the match | Accepted |
 | [0021](0021-delete-records-after-30-days.md) | Delete records after 30 days | Accepted |
 | [0022](0022-expose-metrics-in-the-prometheus-format.md) | Expose metrics in the Prometheus format | Accepted |
+| [0023](0023-ship-kubernetes-manifests-with-kustomize.md) | Ship Kubernetes manifests with Kustomize | Accepted |
 
 ## Template
 
