@@ -510,7 +510,6 @@ JOIN waiting_players ON waiting_players.ticket_id = tickets.id
 WHERE tickets.id = ANY ($1::text[])
   AND tickets.expires_at > $2
   AND tickets.match_id IS NULL
-  AND NOT tickets.cancelled
 ORDER BY waiting_players.player_id
 FOR UPDATE SKIP LOCKED
 `
@@ -564,6 +563,31 @@ func (q *Queries) ReleaseExpiredPlayers(ctx context.Context, arg ReleaseExpiredP
 	return err
 }
 
+const releaseForgottenMatches = `-- name: ReleaseForgottenMatches :exec
+WITH forgotten AS (
+  UPDATE matches
+  SET next_request_at = NULL, closes_at = $1::timestamptz
+  WHERE matches.queue = $2
+    AND matches.next_request_at <= $3::timestamptz
+  RETURNING matches.id
+)
+UPDATE tickets
+SET match_id = NULL, team = NULL
+FROM forgotten
+WHERE tickets.match_id = forgotten.id
+`
+
+type ReleaseForgottenMatchesParams struct {
+	Now         time.Time
+	Queue       string
+	AskedBefore time.Time
+}
+
+func (q *Queries) ReleaseForgottenMatches(ctx context.Context, arg ReleaseForgottenMatchesParams) error {
+	_, err := q.db.Exec(ctx, releaseForgottenMatches, arg.Now, arg.Queue, arg.AskedBefore)
+	return err
+}
+
 const releaseTickets = `-- name: ReleaseTickets :exec
 UPDATE tickets
 SET match_id = NULL, team = NULL
@@ -576,9 +600,15 @@ func (q *Queries) ReleaseTickets(ctx context.Context, matchID string) error {
 }
 
 const saveClosedSession = `-- name: SaveClosedSession :exec
+WITH undone AS (
+  DELETE FROM matches
+  WHERE matches.id = $1
+    AND matches.server IS NULL
+)
 UPDATE matches
 SET closes_at = NULL
-WHERE id = $1
+WHERE matches.id = $1
+  AND matches.server IS NOT NULL
 `
 
 func (q *Queries) SaveClosedSession(ctx context.Context, id string) error {

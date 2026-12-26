@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/lisboon/lexy/internal/matchmaking/postgres/db"
 	"github.com/lisboon/lexy/internal/session"
 )
+
+var errClaimLost = errors.New("another instance has the match now")
 
 func (r *Repository) ListFullRegions(ctx context.Context, fleet string, now time.Time) ([]matchmaking.Region, error) {
 	rows, err := db.New(r.pool).ListFullRegions(ctx, db.ListFullRegionsParams{Fleet: fleet, Now: now})
@@ -68,8 +71,11 @@ func (r *Repository) SaveServer(ctx context.Context, pending application.Pending
 			Address:      server.Address,
 			Port:         server.Port,
 		})
-		if err != nil || saved == 0 {
+		if err != nil {
 			return err
+		}
+		if saved == 0 {
+			return errClaimLost
 		}
 		return queries.DeleteMatchedPlayers(ctx, string(pending.Session.ID))
 	})
@@ -81,14 +87,21 @@ func (r *Repository) UndoMatch(ctx context.Context, pending application.PendingS
 
 		id := string(pending.Session.ID)
 		undone, err := queries.UndoMatch(ctx, db.UndoMatchParams{ID: id, ClaimedUntil: pending.ClaimedUntil, ClosesAt: closesAt})
-		if err != nil || undone == 0 {
+		if err != nil {
 			return err
+		}
+		if undone == 0 {
+			return errClaimLost
 		}
 		if err := queries.ReleaseTickets(ctx, id); err != nil {
 			return fmt.Errorf("release tickets: %w", err)
 		}
 		return queries.SaveFullRegion(ctx, db.SaveFullRegionParams{MatchID: id, Until: fullUntil})
 	})
+}
+
+func (r *Repository) ReleaseForgottenMatches(ctx context.Context, queue matchmaking.QueueName, askedBefore, now time.Time) error {
+	return db.New(r.pool).ReleaseForgottenMatches(ctx, db.ReleaseForgottenMatchesParams{Queue: string(queue), AskedBefore: askedBefore, Now: now})
 }
 
 func (r *Repository) ClaimOverdueSessions(ctx context.Context, region matchmaking.Region, now, until time.Time) ([]session.ID, error) {

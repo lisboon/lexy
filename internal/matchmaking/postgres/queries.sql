@@ -86,7 +86,6 @@ JOIN waiting_players ON waiting_players.ticket_id = tickets.id
 WHERE tickets.id = ANY (@ids::text[])
   AND tickets.expires_at > @now
   AND tickets.match_id IS NULL
-  AND NOT tickets.cancelled
 ORDER BY waiting_players.player_id
 FOR UPDATE SKIP LOCKED;
 
@@ -151,6 +150,19 @@ UPDATE tickets
 SET match_id = NULL, team = NULL
 WHERE match_id = @match_id::text;
 
+-- name: ReleaseForgottenMatches :exec
+WITH forgotten AS (
+  UPDATE matches
+  SET next_request_at = NULL, closes_at = @now::timestamptz
+  WHERE matches.queue = @queue
+    AND matches.next_request_at <= @asked_before::timestamptz
+  RETURNING matches.id
+)
+UPDATE tickets
+SET match_id = NULL, team = NULL
+FROM forgotten
+WHERE tickets.match_id = forgotten.id;
+
 -- name: SaveFullRegion :exec
 INSERT INTO full_regions (fleet, region, until)
 SELECT fleet, region, @until
@@ -175,6 +187,12 @@ WHERE id IN (
 RETURNING id;
 
 -- name: SaveClosedSession :exec
+WITH undone AS (
+  DELETE FROM matches
+  WHERE matches.id = @id
+    AND matches.server IS NULL
+)
 UPDATE matches
 SET closes_at = NULL
-WHERE id = @id;
+WHERE matches.id = @id
+  AND matches.server IS NOT NULL;

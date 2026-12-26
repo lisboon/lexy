@@ -15,7 +15,7 @@ const (
 	openClaim      = 5 * time.Second
 	giveUpAfter    = 15 * time.Second
 	fullRegionRest = 5 * time.Second
-	undoneDelay    = 10 * time.Second
+	undoneDelay    = time.Minute
 )
 
 type PendingSession struct {
@@ -70,7 +70,7 @@ func (h *OpenSessionsHandler) open(ctx context.Context, pending PendingSession) 
 	if err := h.undo(ctx, pending); err != nil {
 		return err
 	}
-	return fmt.Errorf("the players went back to the queue: %w", err)
+	return fmt.Errorf("the players went back to the queue: fleet %q: %w", pending.Session.Fleet, err)
 }
 
 func (h *OpenSessionsHandler) ask(ctx context.Context, opened session.Session) (session.Server, error) {
