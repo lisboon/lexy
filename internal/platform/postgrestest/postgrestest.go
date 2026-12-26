@@ -36,7 +36,7 @@ func Run(migrations string, tests func(*pgxpool.Pool) int) (code int, err error)
 	if err != nil {
 		return 0, fmt.Errorf("read connection string: %w", err)
 	}
-	pool, err := postgres.Open(ctx, url)
+	pool, err := postgres.Open(ctx, url, "")
 	if err != nil {
 		return 0, err
 	}
