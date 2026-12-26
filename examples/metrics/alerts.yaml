@@ -1,0 +1,32 @@
+groups:
+  - name: lexy
+    rules:
+      - alert: QueueStopped
+        expr: sum by (task) (rate(lexy_task_runs_total{task=~"form matches of .*"}[2m])) == 0
+        annotations:
+          summary: No instance runs "{{ $labels.task }}"
+      - alert: TaskFailing
+        expr: sum by (task) (rate(lexy_task_failures_total{task!~"open sessions .*"}[5m])) > 0
+        for: 2m
+        annotations:
+          summary: '"{{ $labels.task }}" is failing, the log says why'
+      - alert: FleetFull
+        expr: sum by (region, fleet) (rate(lexy_server_requests_total{result="full"}[5m])) > 0
+        for: 2m
+        annotations:
+          summary: Fleet {{ $labels.fleet }} has no free server in "{{ $labels.region }}"
+      - alert: ClusterFailing
+        expr: sum by (region) (rate(lexy_server_requests_total{result="failed"}[5m])) > 0
+        for: 2m
+        annotations:
+          summary: The cluster of region "{{ $labels.region }}" does not give servers
+      - alert: PlayersWaitTooLong
+        expr: max by (queue) (lexy_longest_wait_seconds) > 120
+        for: 1m
+        annotations:
+          summary: Somebody waits for more than 2 minutes in {{ $labels.queue }}
+      - alert: RequestsFailing
+        expr: sum by (method) (rate(lexy_requests_total{code="unavailable"}[5m])) > 0
+        for: 2m
+        annotations:
+          summary: "{{ $labels.method }} is failing, the log says why"
