@@ -3,6 +3,7 @@ package application_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -23,8 +24,12 @@ type fakeTickets struct {
 	ticket   *matchmaking.Ticket
 	waiting  []*matchmaking.Ticket
 	leased   bool
+	full     []matchmaking.Region
+	scarce   []matchmaking.Region
+	fullErr  error
 	err      error
 	leaseErr error
+	freeErr  error
 	saveErr  error
 	matchErr error
 	created  *matchmaking.Ticket
@@ -69,7 +74,18 @@ func (f *fakeTickets) ListWaitingTickets(context.Context, matchmaking.QueueName,
 	return f.waiting, f.err
 }
 
-func (f *fakeTickets) SaveMatches(_ context.Context, _ matchmaking.QueueName, matches []matchmaking.Match, _ time.Time) (int, error) {
+func (f *fakeTickets) ReleaseForgottenMatches(context.Context, matchmaking.QueueName, time.Time, time.Time) error {
+	return f.freeErr
+}
+
+func (f *fakeTickets) ListFullRegions(_ context.Context, _ string, since time.Time) ([]matchmaking.Region, error) {
+	if since.Before(start) {
+		return f.scarce, f.fullErr
+	}
+	return f.full, f.fullErr
+}
+
+func (f *fakeTickets) SaveMatches(_ context.Context, _ matchmaking.Queue, matches []matchmaking.Match, _ time.Time) (int, error) {
 	f.saved = matches
 	return len(matches), f.saveErr
 }
@@ -177,6 +193,7 @@ func TestGetTicket(t *testing.T) {
 		"matched":          {"1", fakeTickets{ticket: matchmaking.RestoreTicket(matched)}, matchmaking.StatusMatched, "match", nil},
 		"invalid id":       {"", fakeTickets{}, 0, "", matchmaking.ErrInvalidTicketID},
 		"unknown ticket":   {"1", fakeTickets{err: matchmaking.ErrTicketNotFound}, 0, "", matchmaking.ErrTicketNotFound},
+		"no server yet":    {"1", fakeTickets{ticket: matchmaking.RestoreTicket(matched), matchErr: application.ErrMatchNotReady}, matchmaking.StatusWaiting, "", nil},
 		"match not loaded": {"1", fakeTickets{ticket: matchmaking.RestoreTicket(matched), matchErr: errDatabase}, 0, "", errDatabase},
 	}
 	for name, test := range tests {
@@ -201,6 +218,9 @@ func TestFormMatches(t *testing.T) {
 		"one player":                {fakeTickets{leased: true}, 1, 0, nil},
 		"queue of another instance": {fakeTickets{}, 2, 0, nil},
 		"lease failure":             {fakeTickets{leaseErr: errDatabase}, 2, 0, errDatabase},
+		"no server is free":         {fakeTickets{leased: true, full: []matchmaking.Region{""}}, 2, 0, nil},
+		"release failure":           {fakeTickets{leased: true, freeErr: errDatabase}, 2, 0, errDatabase},
+		"full regions failure":      {fakeTickets{leased: true, fullErr: errDatabase}, 2, 0, errDatabase},
 		"list failure":              {fakeTickets{leased: true, err: errDatabase}, 2, 0, errDatabase},
 		"save failure":              {fakeTickets{leased: true, saveErr: errDatabase}, 2, 0, errDatabase},
 	}
@@ -216,5 +236,38 @@ func TestFormMatches(t *testing.T) {
 				t.Fatalf("saved = %d, err = %v, want %d and %v", saved, err, test.saved, test.want)
 			}
 		})
+	}
+}
+
+func TestARegionThatWasFullReceivesTheOldestMatches(t *testing.T) {
+	size := matchmaking.Range{Min: 1, Max: 1}
+	queue, err := matchmaking.NewQueue(matchmaking.Rules{
+		Name: "duel", Teams: matchmaking.Range{Min: 2, Max: 2}, TeamSize: size, TicketLifetime: time.Minute,
+		Regions: matchmaking.Regions{Names: []matchmaking.Region{"sa-east", "us-east"}, Ideal: 80, Limit: 160},
+	})
+	if err != nil {
+		t.Fatalf("NewQueue: %v", err)
+	}
+	for want, scarce := range map[int][]matchmaking.Region{30: nil, 25: {"sa-east"}, 20: {"sa-east", "us-east"}} {
+		tickets := fakeTickets{leased: true, scarce: scarce}
+		for i := range 60 {
+			id, region := fmt.Sprintf("%02d", i), []matchmaking.Region{"sa-east", "us-east"}[i%2]
+			waiting, err := queue.NewTicket(matchmaking.TicketRequest{
+				ID: matchmaking.TicketID(id), Players: []matchmaking.PlayerID{matchmaking.PlayerID(id)}, Latencies: map[matchmaking.Region]int{region: 20},
+			}, start)
+			if err != nil {
+				t.Fatalf("NewTicket: %v", err)
+			}
+			tickets.waiting = append(tickets.waiting, waiting)
+		}
+
+		saved, err := application.NewFormMatchesHandler(&tickets, now).Handle(t.Context(), queue)
+
+		if saved != want || err != nil {
+			t.Fatalf("saved = %d, err = %v, want %d", saved, err, want)
+		}
+		if first := tickets.saved[0].Teams[0][0].ID(); first != "00" {
+			t.Fatalf("first = %s, want who waits longest", first)
+		}
 	}
 }

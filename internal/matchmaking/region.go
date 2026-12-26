@@ -51,7 +51,25 @@ func (q Queue) latencies(sent map[Region]int) (map[Region]int, error) {
 	return used, nil
 }
 
+func (q Queue) WithFullRegions(regions []Region) Queue {
+	q.full = regions
+	return q
+}
+
+func (q Queue) Regions() []Region {
+	if len(q.regions.Names) == 0 {
+		return []Region{anyRegion}
+	}
+	return slices.Clone(q.regions.Names)
+}
+
 func (q Queue) regionsOf(ticket *Ticket, now time.Time) []Region {
+	return slices.DeleteFunc(q.acceptedRegions(ticket, now), func(region Region) bool {
+		return slices.Contains(q.full, region)
+	})
+}
+
+func (q Queue) acceptedRegions(ticket *Ticket, now time.Time) []Region {
 	if len(q.regions.Names) == 0 {
 		return []Region{anyRegion}
 	}

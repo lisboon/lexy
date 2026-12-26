@@ -110,3 +110,45 @@ jobs:
           done
       - if: failure()
         run: docker compose logs
+
+  agones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Create a cluster with Agones
+        run: |
+          kind create cluster --name lexy
+          kubectl create namespace agones-system
+          kubectl create -f https://raw.githubusercontent.com/agones-dev/agones/release-1.63.0/install/yaml/install.yaml
+          kubectl wait --for=condition=Available deployment --all -n agones-system --timeout=5m
+          kubectl apply -f examples/agones/fleet.yaml -f examples/agones/access.yaml
+          kubectl wait --for=jsonpath='{.status.readyReplicas}'=3 fleet/duel-servers --timeout=3m
+      - name: Start Lexy
+        run: |
+          mkdir -p .cluster
+          kubectl get secret lexy -o go-template='{{.data.token | base64decode}}' > .cluster/token
+          kubectl get secret lexy -o go-template='{{index .data "ca.crt" | base64decode}}' > .cluster/ca.crt
+          docker compose up --build --detach matchmaking
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8081/healthz
+      - name: Give a match its server and close it
+        run: |
+          call() {
+            curl --fail --silent --show-error "http://localhost:8081/lexy.matchmaking.v1.MatchmakingService/$1" \
+              --header "Authorization: Bearer local-development-token-never-use-it-elsewhere" \
+              --header "Content-Type: application/json" --data "$2"
+          }
+          call CreateTicket '{"ticketId":"ci-1","queue":"duel","playerIds":["ci-1"],"signals":{"skill":1500}}'
+          call CreateTicket '{"ticketId":"ci-2","queue":"duel","playerIds":["ci-2"],"signals":{"skill":1550}}'
+          match=$(call GetTicket '{"ticketId":"ci-1","waitSeconds":20}' | jq --exit-status .match)
+          server=$(kubectl get gameservers -l "lexy.dev/match=$(jq --raw-output .matchId <<< "$match")" -o json | jq --exit-status '.items[0]')
+          test "$(jq '.status | "\(.address):\(.ports[0].port)"' <<< "$server")" = "$(jq '"\(.address):\(.port)"' <<< "$match")"
+          test "$(jq --raw-output '.metadata.annotations["lexy.dev/players"]' <<< "$server")" = '[["ci-1"],["ci-2"]]'
+          docker compose exec -T postgres psql --username lexy matchmaking --command "UPDATE matches SET closes_at = now()"
+          kubectl wait --for=delete "gameserver/$(jq --raw-output .metadata.name <<< "$server")" --timeout=60s
+      - if: failure()
+        run: docker compose logs matchmaking && kubectl get gameservers,events
+    env:
+      COMPOSE_FILE: compose.yaml:examples/agones/compose.yaml

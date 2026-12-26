@@ -297,6 +297,8 @@ type Match struct {
 	MatchId       string                 `protobuf:"bytes,1,opt,name=match_id,json=matchId,proto3" json:"match_id,omitempty"`
 	Teams         []*Team                `protobuf:"bytes,2,rep,name=teams,proto3" json:"teams,omitempty"`
 	Region        string                 `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"`
+	Address       string                 `protobuf:"bytes,4,opt,name=address,proto3" json:"address,omitempty"`
+	Port          int32                  `protobuf:"varint,5,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -350,6 +352,20 @@ func (x *Match) GetRegion() string {
 		return x.Region
 	}
 	return ""
+}
+
+func (x *Match) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *Match) GetPort() int32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
 }
 
 type Team struct {
@@ -500,11 +516,13 @@ const file_lexy_matchmaking_v1_matchmaking_proto_rawDesc = "" +
 	"\fwait_seconds\x18\x02 \x01(\x05R\vwaitSeconds\"\x80\x01\n" +
 	"\x11GetTicketResponse\x129\n" +
 	"\x06status\x18\x01 \x01(\x0e2!.lexy.matchmaking.v1.TicketStatusR\x06status\x120\n" +
-	"\x05match\x18\x02 \x01(\v2\x1a.lexy.matchmaking.v1.MatchR\x05match\"k\n" +
+	"\x05match\x18\x02 \x01(\v2\x1a.lexy.matchmaking.v1.MatchR\x05match\"\x99\x01\n" +
 	"\x05Match\x12\x19\n" +
 	"\bmatch_id\x18\x01 \x01(\tR\amatchId\x12/\n" +
 	"\x05teams\x18\x02 \x03(\v2\x19.lexy.matchmaking.v1.TeamR\x05teams\x12\x16\n" +
-	"\x06region\x18\x03 \x01(\tR\x06region\"%\n" +
+	"\x06region\x18\x03 \x01(\tR\x06region\x12\x18\n" +
+	"\aaddress\x18\x04 \x01(\tR\aaddress\x12\x12\n" +
+	"\x04port\x18\x05 \x01(\x05R\x04port\"%\n" +
 	"\x04Team\x12\x1d\n" +
 	"\n" +
 	"player_ids\x18\x01 \x03(\tR\tplayerIds\"2\n" +

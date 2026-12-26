@@ -10,7 +10,7 @@
 
 ---
 
-> **Under construction.** No usable release yet. Decisions are recorded in [`docs/adr`](docs/adr/README.md).
+> **Under construction.** No usable release yet. Decisions are recorded in [`docs/adr`](docs/adr/README.md), and what is missing in [`docs/debts.md`](docs/debts.md).
 
 ## Summary
 
@@ -18,6 +18,7 @@
 - [How It Works](#how-it-works)
 - [Getting Started](#getting-started)
 - [Try a Matchmaking Queue](#try-a-matchmaking-queue)
+- [Give Each Match a Server](#give-each-match-a-server)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
@@ -34,8 +35,7 @@ Lexy is the backend a multiplayer game needs around its game servers: player inv
 
 ```
 Game backend ──service token─────────► Lexy services
-                                       ├── matchmaking   queue and tickets
-                                       ├── session       asks Agones for a game server
+                                       ├── matchmaking   queue, tickets and game servers
 Game server ──service token───────────►└── inventory     items and idempotent transactions
                                               │
                                  events ── NATS JetStream ──► subscribers
@@ -49,7 +49,7 @@ Kubernetes ── Agones Fleet ── dedicated game servers
 | Contracts | Protocol Buffers, Buf and ConnectRPC        |
 | Storage   | PostgreSQL, Redis (planned)                 |
 | Events    | NATS JetStream with an outbox (planned)     |
-| Runtime   | Docker, Kubernetes and Agones (planned)     |
+| Runtime   | Docker, Kubernetes and Agones               |
 
 ---
 
@@ -126,6 +126,7 @@ Each service has its own database, `inventory` and `matchmaking`, with `lexy` as
 | `LEXY_DATABASE_URL`   | PostgreSQL connection string. Required. `pool_max_conns` sets the size of the pool      |
 | `LEXY_SERVICE_TOKENS` | Tokens accepted from game servers, separated by commas, 32 characters or more. Required |
 | `LEXY_QUEUE_FILES`    | Files of the matchmaking queues, separated by commas. Required by matchmaking           |
+| `LEXY_CLUSTER_FILE`   | File of the clusters with Agones. Required when a queue has a `fleet`                   |
 | `LEXY_ADDRESS`        | Address to listen on. Default `:8080`                                                   |
 
 `GET /healthz` answers 200 while the service accepts requests. It does not check the database, so a database failure does not restart every instance.
@@ -159,11 +160,11 @@ curl http://localhost:8081/lexy.matchmaking.v1.MatchmakingService/GetTicket \
 ```
 
 * `GetTicket` answers as soon as the ticket leaves the queue, or after `waitSeconds`, up to 30. While the status is `TICKET_STATUS_WAITING`, call it again.
-* `CancelTicket` takes a `ticketId` and leaves the queue. It fails once there is a match.
+* `CancelTicket` takes a `ticketId` and leaves the queue. It fails once there is a match, even if the match still waits for its server.
 * Sending the same ticket again, with the same signals and latencies, is safe. A player waits in one ticket at a time.
 * Use a new `ticketId` each time a group enters a queue. An id that was cancelled or expired is refused, and one that has a match keeps that match.
 * A new goal does not apply to groups that already wait: without its signal, they stay until their tickets expire. Add it to an empty queue, or create a queue with another name.
-* A match has no game server yet. Agones is the next step.
+* This match has no game server. See [Give Each Match a Server](#give-each-match-a-server).
 
 ### Choose the Goals
 
@@ -235,7 +236,80 @@ The game measures the latency to each region, in milliseconds, and the ticket ca
 * Regions that the queue does not have are ignored. A ticket without any region of the queue is refused.
 * Start with few regions: each one divides the players.
 * To add the first regions, stop every instance before you start one with the new file. An instance with the old file forms matches at any distance and without a `region`.
-* When a region is removed, or the first ones are added, the groups that wait without another region stay until their tickets expire.
+* When a region is removed, or the first ones are added, the groups that wait without another region stay until their tickets expire. A match that waited for a server there returns its players to the queue after 1 minute.
+
+---
+
+## Give Each Match a Server
+
+A queue with a `fleet` gives each match a dedicated server from [Agones](https://agones.dev), and `GetTicket` answers with its address.
+
+Requires [kind](https://kind.sigs.k8s.io) and [kubectl](https://kubernetes.io/docs/tasks/tools/). Create a cluster with Agones and three servers:
+
+```bash
+kind create cluster --name lexy
+kubectl create namespace agones-system
+kubectl create -f https://raw.githubusercontent.com/agones-dev/agones/release-1.63.0/install/yaml/install.yaml
+kubectl wait --for=condition=Available deployment --all -n agones-system --timeout=5m
+kubectl apply -f examples/agones/fleet.yaml -f examples/agones/access.yaml
+```
+
+Copy what Lexy needs to call it, and start Lexy next to it:
+
+```bash
+mkdir -p .cluster
+kubectl get secret lexy -o go-template='{{.data.token | base64decode}}' > .cluster/token
+kubectl get secret lexy -o go-template='{{index .data "ca.crt" | base64decode}}' > .cluster/ca.crt
+docker compose -f compose.yaml -f examples/agones/compose.yaml up -d --build
+```
+
+Send the two tickets of the [previous section](#try-a-matchmaking-queue). The match now has an address:
+
+```json
+{"status":"TICKET_STATUS_MATCHED","match":{"matchId":"VI6ITFQFYSI5SKZBAFCPGVBJE3","teams":[{"playerIds":["player-1"]},{"playerIds":["player-2"]}],"address":"172.18.0.2","port":7152}}
+```
+
+`kubectl get gameservers -L lexy.dev/match` shows which server it is.
+
+### What the Studio Configures
+
+The [queue](examples/agones/duel.yaml) says the fleet and how long a match can last, from `1m` to `24h`:
+
+```yaml
+fleet: duel-servers
+maxDuration: 30m
+```
+
+The [cluster file](examples/agones/clusters.yaml) has one cluster for each region. Without regions, it has one cluster, without `region`:
+
+```yaml
+clusters:
+  - region: sa-east
+    server: https://sa-east.example.com
+    namespace: default
+    tokenFile: /cluster/sa-east/token
+    caFile: /cluster/sa-east/ca.crt
+```
+
+[`access.yaml`](examples/agones/access.yaml) has the only permissions that Lexy needs: to ask for a server and to delete the servers of a match.
+
+### What the Game Server Does
+
+| Moment | With the [SDK of Agones](https://agones.dev/site/docs/guides/client-sdks/) |
+| --- | --- |
+| It starts | Call `Ready` |
+| It gets a match | Read the annotation `lexy.dev/players`, with the players of each team: `[["player-1"],["player-2"]]` |
+| The match ends, or nobody joins | Call `Shutdown` |
+
+Lexy closes a server that is still open at `maxDuration`, so set it above the longest match. The time counts from when the match is formed.
+
+### When Something Fails
+
+* Without a free server, the players go back to the queue with their place, and the servers that open go to the matches that wait longest. The log says `no game server is free` and the name of the fleet: raise its replicas, or correct the name.
+* When a cluster does not answer, Lexy asks again for up to 15 seconds, then the players go back to the queue.
+* To add the first fleet to a queue, stop every instance before you start one with the new file. An instance with the old file forms matches without a server.
+* Only Lexy can take servers from the fleet of a queue. If another program does, and the game calls `Ready` again instead of `Shutdown`, Lexy can close a server in use.
+* Before you remove a cluster from the file, remove its region from the queues and wait for its matches to end.
 
 ---
 
@@ -247,8 +321,10 @@ The game measures the latency to each region, in milliseconds, and the ticket ca
 | 2    | Inventory domain and the first use case, in plain Go with tests    | Done        |
 | 3    | Inventory on PostgreSQL, running with Docker Compose               | Done        |
 | 4    | Inventory contract in Protocol Buffers, served over ConnectRPC     | Done        |
-| 5    | Matchmaking, sessions and Agones on a local Kubernetes cluster     | In progress |
-| 6    | Unreal Engine client plugin                                        | Planned     |
+| 5    | Matchmaking, sessions and Agones on a local Kubernetes cluster     | Done        |
+| 6    | Match events with NATS JetStream: formed, ended, server lost       | Planned     |
+| 7    | Player login, with limits per player on Redis                      | Planned     |
+| 8    | Unreal Engine client plugin                                        | Planned     |
 
 ---
 

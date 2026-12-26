@@ -11,8 +11,8 @@ type line struct {
 	signal    Signal
 	tickets   []*Ticket
 	positions map[*Ticket]int
-	above     []int
-	below     []int
+	nextAbove []int
+	nextBelow []int
 }
 
 func newLine(byArrival []*Ticket, signal Signal) *line {
@@ -20,8 +20,8 @@ func newLine(byArrival []*Ticket, signal Signal) *line {
 		signal:    signal,
 		tickets:   slices.Clone(byArrival),
 		positions: make(map[*Ticket]int, len(byArrival)),
-		above:     make([]int, len(byArrival)+1),
-		below:     make([]int, len(byArrival)+1),
+		nextAbove: make([]int, len(byArrival)+1),
+		nextBelow: make([]int, len(byArrival)+1),
 	}
 	slices.SortStableFunc(l.tickets, func(a, b *Ticket) int {
 		return cmp.Compare(a.signals[signal], b.signals[signal])
@@ -29,16 +29,16 @@ func newLine(byArrival []*Ticket, signal Signal) *line {
 	for i, ticket := range l.tickets {
 		l.positions[ticket] = i
 	}
-	for i := range l.above {
-		l.above[i], l.below[i] = i, i
+	for i := range l.nextAbove {
+		l.nextAbove[i], l.nextBelow[i] = i, i
 	}
 	return l
 }
 
 func (l *line) remove(ticket *Ticket) {
 	position := l.positions[ticket]
-	l.above[position] = position + 1
-	l.below[position+1] = position
+	l.nextAbove[position] = position + 1
+	l.nextBelow[position+1] = position
 }
 
 func (l *line) nearest(value float64) iter.Seq2[*Ticket, float64] {
@@ -46,15 +46,15 @@ func (l *line) nearest(value float64) iter.Seq2[*Ticket, float64] {
 		start, _ := slices.BinarySearchFunc(l.tickets, value, func(ticket *Ticket, value float64) int {
 			return cmp.Compare(ticket.signals[l.signal], value)
 		})
-		above, below := skip(l.above, start), skip(l.below, start)-1
+		above, below := firstLeft(l.nextAbove, start), firstLeft(l.nextBelow, start)-1
 		for above < len(l.tickets) || below >= 0 {
 			up, down := l.distance(above, value), l.distance(below, value)
 			position := above
 			if up <= down {
-				above = skip(l.above, above+1)
+				above = firstLeft(l.nextAbove, above+1)
 			} else {
 				position = below
-				below = skip(l.below, below) - 1
+				below = firstLeft(l.nextBelow, below) - 1
 			}
 			if !yield(l.tickets[position], min(up, down)) {
 				return
@@ -70,7 +70,7 @@ func (l *line) distance(position int, value float64) float64 {
 	return math.Abs(l.tickets[position].signals[l.signal] - value)
 }
 
-func skip(links []int, i int) int {
+func firstLeft(links []int, i int) int {
 	for links[i] != i {
 		links[i] = links[links[i]]
 		i = links[i]

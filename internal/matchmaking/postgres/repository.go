@@ -82,13 +82,15 @@ func (r *Repository) FindMatch(ctx context.Context, id matchmaking.TicketID) (ap
 		return application.Match{}, err
 	}
 
+	if len(rows) == 0 {
+		return application.Match{}, application.ErrMatchNotReady
+	}
+
 	var match application.Match
 	for _, row := range rows {
 		match.ID, match.Region = matchmaking.MatchID(row.MatchID), matchmaking.Region(row.Region)
-		if int(row.Team) == len(match.Teams) {
-			match.Teams = append(match.Teams, nil)
-		}
-		match.Teams[row.Team] = append(match.Teams[row.Team], toPlayers(row.PlayerIds)...)
+		match.Address, match.Port = row.Address, row.Port
+		match.Teams = addToTeam(match.Teams, row.Team, toPlayers(row.PlayerIds))
 	}
 	return match, nil
 }
@@ -130,7 +132,7 @@ func (r *Repository) ListWaitingTickets(ctx context.Context, queue matchmaking.Q
 	return tickets, nil
 }
 
-func (r *Repository) SaveMatches(ctx context.Context, queue matchmaking.QueueName, matches []matchmaking.Match, now time.Time) (int, error) {
+func (r *Repository) SaveMatches(ctx context.Context, queue matchmaking.Queue, matches []matchmaking.Match, now time.Time) (int, error) {
 	saved := 0
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
@@ -230,8 +232,13 @@ func completeMatches(matches []matchmaking.Match, waiting []string) []matchmakin
 	})
 }
 
-func insertMatches(ctx context.Context, queries *db.Queries, queue matchmaking.QueueName, matches []matchmaking.Match, now time.Time) error {
-	rows := db.InsertMatchesParams{Queue: string(queue), FormedAt: now}
+func insertMatches(ctx context.Context, queries *db.Queries, queue matchmaking.Queue, matches []matchmaking.Match, now time.Time) error {
+	rows := db.InsertMatchesParams{Queue: string(queue.Name()), FormedAt: now, Fleet: queue.Fleet()}
+	needsServer := queue.Fleet() != ""
+	if needsServer {
+		closesAt := now.Add(queue.MaxDuration())
+		rows.NextRequestAt, rows.ClosesAt = &now, &closesAt
+	}
 	var assigned db.AssignTicketsParams
 	for _, match := range matches {
 		id := rand.Text()
@@ -253,6 +260,9 @@ func insertMatches(ctx context.Context, queries *db.Queries, queue matchmaking.Q
 	}
 	if err := queries.AssignTickets(ctx, assigned); err != nil {
 		return fmt.Errorf("assign tickets: %w", err)
+	}
+	if needsServer {
+		return nil
 	}
 	if err := queries.DeleteWaitingPlayers(ctx, assigned.Ids); err != nil {
 		return fmt.Errorf("delete waiting players: %w", err)
@@ -290,6 +300,14 @@ func toStatus(row db.Ticket) matchmaking.Status {
 	default:
 		return matchmaking.StatusWaiting
 	}
+}
+
+func addToTeam[P any](teams [][]P, team int16, players []P) [][]P {
+	if int(team) == len(teams) {
+		teams = append(teams, nil)
+	}
+	teams[team] = append(teams[team], players...)
+	return teams
 }
 
 func toPlayers(ids []string) []matchmaking.PlayerID {

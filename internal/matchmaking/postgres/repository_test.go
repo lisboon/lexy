@@ -42,7 +42,7 @@ type service struct {
 
 func newService(t *testing.T) *service {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), "TRUNCATE tickets, matches, waiting_players, queue_leases"); err != nil {
+	if _, err := pool.Exec(t.Context(), "TRUNCATE tickets, matches, waiting_players, queue_leases, full_regions"); err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
 	queue, err := matchmaking.NewQueue(matchmaking.Rules{
@@ -263,7 +263,7 @@ func TestMatchIsDroppedWhenATicketLeaves(t *testing.T) {
 		t.Fatalf("cancel: %v", err)
 	}
 
-	saved, err := service.repository.SaveMatches(t.Context(), "ranked", matches, service.now)
+	saved, err := service.repository.SaveMatches(t.Context(), service.queue, matches, service.now)
 
 	if len(matches) != 2 || saved != 1 || err != nil {
 		t.Fatalf("saved %d of %d matches, err = %v, want 1 of 2", saved, len(matches), err)
@@ -282,7 +282,7 @@ func TestTicketThatExpiresDuringTheRoundIsNotMatched(t *testing.T) {
 	}
 	matches := service.queue.FormMatches(tickets, service.now)
 
-	saved, err := service.repository.SaveMatches(t.Context(), "ranked", matches, service.now.Add(time.Minute))
+	saved, err := service.repository.SaveMatches(t.Context(), service.queue, matches, service.now.Add(time.Minute))
 
 	if len(matches) != 1 || saved != 0 || err != nil {
 		t.Fatalf("saved %d of %d matches, err = %v, want 0 of 1", saved, len(matches), err)
@@ -354,7 +354,7 @@ func TestInstancesNeverSaveTheSameTicket(t *testing.T) {
 	}
 
 	for _, want := range []int{1, 0} {
-		if saved, err := service.repository.SaveMatches(t.Context(), "ranked", matches, service.now); saved != want || err != nil {
+		if saved, err := service.repository.SaveMatches(t.Context(), service.queue, matches, service.now); saved != want || err != nil {
 			t.Fatalf("saved = %d, %v, want %d", saved, err, want)
 		}
 	}

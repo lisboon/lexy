@@ -46,6 +46,8 @@ message Match {
   string match_id = 1;
   repeated Team teams = 2;
   string region = 3;
+  string address = 4;
+  int32 port = 5;
 }
 
 message Team {

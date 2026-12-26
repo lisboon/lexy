@@ -24,6 +24,8 @@ const (
 	writeTimeout  = application.MaxWait + 20*time.Second
 	formInterval  = time.Second
 	checkInterval = 250 * time.Millisecond
+	openInterval  = 500 * time.Millisecond
+	closeInterval = 5 * time.Second
 	failureDelay  = time.Second
 	slowTask      = 3 * time.Second
 )
@@ -48,6 +50,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("read LEXY_QUEUE_FILES: %w", err)
 	}
+	clusters, err := readClusters(os.Getenv("LEXY_CLUSTER_FILE"), queues)
+	if err != nil {
+		return fmt.Errorf("read LEXY_CLUSTER_FILE: %w", err)
+	}
 	databaseURL := os.Getenv("LEXY_DATABASE_URL")
 	if databaseURL == "" {
 		return errors.New("LEXY_DATABASE_URL is required")
@@ -66,6 +72,17 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		go repeat(ctx, logger, "form matches of "+string(name), formInterval, func(ctx context.Context) error {
 			_, err := formMatches.Handle(ctx, queue)
 			return err
+		})
+	}
+
+	for region, cluster := range clusters {
+		openSessions := application.NewOpenSessionsHandler(repository, cluster, time.Now)
+		closeSessions := application.NewCloseSessionsHandler(repository, cluster, time.Now)
+		go repeat(ctx, logger, fmt.Sprintf("open sessions in region %q", region), openInterval, func(ctx context.Context) error {
+			return openSessions.Handle(ctx, region)
+		})
+		go repeat(ctx, logger, fmt.Sprintf("close sessions in region %q", region), closeInterval, func(ctx context.Context) error {
+			return closeSessions.Handle(ctx, region)
 		})
 	}
 

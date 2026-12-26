@@ -61,6 +61,11 @@ func TestNewQueueRejectsInvalidInput(t *testing.T) {
 		{"long lifetime", func(rules *matchmaking.Rules) { rules.TicketLifetime = 2 * time.Hour }, matchmaking.ErrInvalidTicketLifetime},
 		{"negative patience", func(rules *matchmaking.Rules) { rules.Patience = -1 }, matchmaking.ErrInvalidPatience},
 		{"patience as long as the lifetime", func(rules *matchmaking.Rules) { rules.Patience = rules.TicketLifetime }, matchmaking.ErrInvalidPatience},
+		{"fleet with a name that Kubernetes refuses", func(rules *matchmaking.Rules) { rules.Fleet, rules.MaxDuration = "Ranked", time.Hour }, matchmaking.ErrInvalidFleet},
+		{"fleet with a long name", func(rules *matchmaking.Rules) { rules.Fleet, rules.MaxDuration = strings.Repeat("a", 64), time.Hour }, matchmaking.ErrInvalidFleet},
+		{"fleet without a duration", func(rules *matchmaking.Rules) { rules.Fleet = "ranked" }, matchmaking.ErrInvalidFleet},
+		{"fleet with a long duration", func(rules *matchmaking.Rules) { rules.Fleet, rules.MaxDuration = "ranked", 25*time.Hour }, matchmaking.ErrInvalidFleet},
+		{"duration without a fleet", func(rules *matchmaking.Rules) { rules.MaxDuration = time.Hour }, matchmaking.ErrInvalidFleet},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

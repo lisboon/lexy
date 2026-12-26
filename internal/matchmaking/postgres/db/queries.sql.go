@@ -41,6 +41,113 @@ func (q *Queries) CancelTicket(ctx context.Context, id string) error {
 	return err
 }
 
+const claimOverdueSessions = `-- name: ClaimOverdueSessions :many
+UPDATE matches
+SET closes_at = $1::timestamptz
+WHERE id IN (
+  SELECT overdue.id
+  FROM matches AS overdue
+  WHERE overdue.region = $2
+    AND overdue.closes_at <= $3::timestamptz
+    AND overdue.next_request_at IS NULL
+  ORDER BY overdue.closes_at
+  LIMIT 100
+  FOR UPDATE SKIP LOCKED
+)
+RETURNING id
+`
+
+type ClaimOverdueSessionsParams struct {
+	ClaimedUntil time.Time
+	Region       string
+	Now          time.Time
+}
+
+func (q *Queries) ClaimOverdueSessions(ctx context.Context, arg ClaimOverdueSessionsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, claimOverdueSessions, arg.ClaimedUntil, arg.Region, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const claimPendingSessions = `-- name: ClaimPendingSessions :many
+UPDATE matches
+SET next_request_at = $1::timestamptz
+WHERE id IN (
+  SELECT pending.id
+  FROM matches AS pending
+  WHERE pending.region = $2
+    AND pending.next_request_at <= $3::timestamptz
+  ORDER BY pending.next_request_at
+  LIMIT 100
+  FOR UPDATE SKIP LOCKED
+)
+RETURNING id, fleet, formed_at, next_request_at::timestamptz AS claimed_until
+`
+
+type ClaimPendingSessionsParams struct {
+	ClaimedUntil time.Time
+	Region       string
+	Now          time.Time
+}
+
+type ClaimPendingSessionsRow struct {
+	ID           string
+	Fleet        string
+	FormedAt     time.Time
+	ClaimedUntil time.Time
+}
+
+func (q *Queries) ClaimPendingSessions(ctx context.Context, arg ClaimPendingSessionsParams) ([]ClaimPendingSessionsRow, error) {
+	rows, err := q.db.Query(ctx, claimPendingSessions, arg.ClaimedUntil, arg.Region, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ClaimPendingSessionsRow
+	for rows.Next() {
+		var i ClaimPendingSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Fleet,
+			&i.FormedAt,
+			&i.ClaimedUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteMatchedPlayers = `-- name: DeleteMatchedPlayers :exec
+DELETE FROM waiting_players
+USING tickets
+WHERE tickets.id = waiting_players.ticket_id
+  AND tickets.match_id = $1::text
+`
+
+func (q *Queries) DeleteMatchedPlayers(ctx context.Context, matchID string) error {
+	_, err := q.db.Exec(ctx, deleteMatchedPlayers, matchID)
+	return err
+}
+
 const deleteWaitingPlayers = `-- name: DeleteWaitingPlayers :exec
 DELETE FROM waiting_players
 WHERE ticket_id = ANY ($1::text[])
@@ -76,15 +183,18 @@ func (q *Queries) GetTicket(ctx context.Context, id string) (Ticket, error) {
 }
 
 const insertMatches = `-- name: InsertMatches :exec
-INSERT INTO matches (id, queue, region, formed_at)
-SELECT unnest($1::text[]), $2, unnest($3::text[]), $4
+INSERT INTO matches (id, queue, region, formed_at, fleet, next_request_at, closes_at)
+SELECT unnest($1::text[]), $2, unnest($3::text[]), $4, $5, $6::timestamptz, $7::timestamptz
 `
 
 type InsertMatchesParams struct {
-	Ids      []string
-	Queue    string
-	Regions  []string
-	FormedAt time.Time
+	Ids           []string
+	Queue         string
+	Regions       []string
+	FormedAt      time.Time
+	Fleet         string
+	NextRequestAt *time.Time
+	ClosesAt      *time.Time
 }
 
 func (q *Queries) InsertMatches(ctx context.Context, arg InsertMatchesParams) error {
@@ -93,6 +203,9 @@ func (q *Queries) InsertMatches(ctx context.Context, arg InsertMatchesParams) er
 		arg.Queue,
 		arg.Regions,
 		arg.FormedAt,
+		arg.Fleet,
+		arg.NextRequestAt,
+		arg.ClosesAt,
 	)
 	return err
 }
@@ -172,18 +285,53 @@ func (q *Queries) LeaseQueue(ctx context.Context, arg LeaseQueueParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const listFullRegions = `-- name: ListFullRegions :many
+SELECT region
+FROM full_regions
+WHERE fleet = $1
+  AND until > $2
+`
+
+type ListFullRegionsParams struct {
+	Fleet string
+	Now   time.Time
+}
+
+func (q *Queries) ListFullRegions(ctx context.Context, arg ListFullRegionsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listFullRegions, arg.Fleet, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var region string
+		if err := rows.Scan(&region); err != nil {
+			return nil, err
+		}
+		items = append(items, region)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMatchPlayers = `-- name: ListMatchPlayers :many
-SELECT matches.id AS match_id, matches.region, mates.team::smallint AS team, mates.player_ids
+SELECT matches.id AS match_id, matches.region, coalesce(matches.address, '') AS address, coalesce(matches.port, 0) AS port, mates.team::smallint AS team, mates.player_ids
 FROM tickets
 JOIN matches ON matches.id = tickets.match_id
 JOIN tickets AS mates ON mates.match_id = matches.id
 WHERE tickets.id = $1
+  AND matches.next_request_at IS NULL
 ORDER BY mates.team, mates.created_at, mates.id
 `
 
 type ListMatchPlayersRow struct {
 	MatchID   string
 	Region    string
+	Address   string
+	Port      int32
 	Team      int16
 	PlayerIds []string
 }
@@ -200,6 +348,8 @@ func (q *Queries) ListMatchPlayers(ctx context.Context, ticketID string) ([]List
 		if err := rows.Scan(
 			&i.MatchID,
 			&i.Region,
+			&i.Address,
+			&i.Port,
 			&i.Team,
 			&i.PlayerIds,
 		); err != nil {
@@ -214,10 +364,14 @@ func (q *Queries) ListMatchPlayers(ctx context.Context, ticketID string) ([]List
 }
 
 const listSettledTickets = `-- name: ListSettledTickets :many
-SELECT id
+SELECT tickets.id
 FROM tickets
-WHERE id = ANY ($1::text[])
-  AND (match_id IS NOT NULL OR cancelled OR expires_at <= $2)
+LEFT JOIN matches ON matches.id = tickets.match_id
+WHERE tickets.id = ANY ($1::text[])
+  AND CASE
+    WHEN tickets.match_id IS NULL THEN tickets.cancelled OR tickets.expires_at <= $2
+    ELSE matches.next_request_at IS NULL
+  END
 `
 
 type ListSettledTicketsParams struct {
@@ -238,6 +392,39 @@ func (q *Queries) ListSettledTickets(ctx context.Context, arg ListSettledTickets
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTeams = `-- name: ListTeams :many
+SELECT match_id::text AS match_id, team::smallint AS team, player_ids
+FROM tickets
+WHERE match_id = ANY ($1::text[])
+ORDER BY team, created_at, id
+`
+
+type ListTeamsRow struct {
+	MatchID   string
+	Team      int16
+	PlayerIds []string
+}
+
+func (q *Queries) ListTeams(ctx context.Context, matchIds []string) ([]ListTeamsRow, error) {
+	rows, err := q.db.Query(ctx, listTeams, matchIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTeamsRow
+	for rows.Next() {
+		var i ListTeamsRow
+		if err := rows.Scan(&i.MatchID, &i.Team, &i.PlayerIds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -323,7 +510,6 @@ JOIN waiting_players ON waiting_players.ticket_id = tickets.id
 WHERE tickets.id = ANY ($1::text[])
   AND tickets.expires_at > $2
   AND tickets.match_id IS NULL
-  AND NOT tickets.cancelled
 ORDER BY waiting_players.player_id
 FOR UPDATE SKIP LOCKED
 `
@@ -361,6 +547,7 @@ WHERE player_id IN (
   JOIN tickets ON tickets.id = waiting_players.ticket_id
   WHERE waiting_players.player_id = ANY ($1::text[])
     AND tickets.expires_at <= $2
+    AND tickets.match_id IS NULL
   ORDER BY waiting_players.player_id
   FOR UPDATE OF waiting_players
 )
@@ -374,4 +561,126 @@ type ReleaseExpiredPlayersParams struct {
 func (q *Queries) ReleaseExpiredPlayers(ctx context.Context, arg ReleaseExpiredPlayersParams) error {
 	_, err := q.db.Exec(ctx, releaseExpiredPlayers, arg.PlayerIds, arg.Now)
 	return err
+}
+
+const releaseForgottenMatches = `-- name: ReleaseForgottenMatches :exec
+WITH forgotten AS (
+  UPDATE matches
+  SET next_request_at = NULL, closes_at = $1::timestamptz
+  WHERE matches.queue = $2
+    AND matches.next_request_at <= $3::timestamptz
+  RETURNING matches.id
+)
+UPDATE tickets
+SET match_id = NULL, team = NULL
+FROM forgotten
+WHERE tickets.match_id = forgotten.id
+`
+
+type ReleaseForgottenMatchesParams struct {
+	Now         time.Time
+	Queue       string
+	AskedBefore time.Time
+}
+
+func (q *Queries) ReleaseForgottenMatches(ctx context.Context, arg ReleaseForgottenMatchesParams) error {
+	_, err := q.db.Exec(ctx, releaseForgottenMatches, arg.Now, arg.Queue, arg.AskedBefore)
+	return err
+}
+
+const releaseTickets = `-- name: ReleaseTickets :exec
+UPDATE tickets
+SET match_id = NULL, team = NULL
+WHERE match_id = $1::text
+`
+
+func (q *Queries) ReleaseTickets(ctx context.Context, matchID string) error {
+	_, err := q.db.Exec(ctx, releaseTickets, matchID)
+	return err
+}
+
+const saveClosedSession = `-- name: SaveClosedSession :exec
+WITH undone AS (
+  DELETE FROM matches
+  WHERE matches.id = $1
+    AND matches.server IS NULL
+)
+UPDATE matches
+SET closes_at = NULL
+WHERE matches.id = $1
+  AND matches.server IS NOT NULL
+`
+
+func (q *Queries) SaveClosedSession(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, saveClosedSession, id)
+	return err
+}
+
+const saveFullRegion = `-- name: SaveFullRegion :exec
+INSERT INTO full_regions (fleet, region, until)
+SELECT fleet, region, $1
+FROM matches
+WHERE id = $2
+ON CONFLICT (fleet, region) DO UPDATE
+SET until = excluded.until
+`
+
+type SaveFullRegionParams struct {
+	Until   time.Time
+	MatchID string
+}
+
+func (q *Queries) SaveFullRegion(ctx context.Context, arg SaveFullRegionParams) error {
+	_, err := q.db.Exec(ctx, saveFullRegion, arg.Until, arg.MatchID)
+	return err
+}
+
+const saveServer = `-- name: SaveServer :execrows
+UPDATE matches
+SET next_request_at = NULL, server = $1::text, address = $2::text, port = $3::integer
+WHERE id = $4
+  AND next_request_at = $5::timestamptz
+`
+
+type SaveServerParams struct {
+	Server       string
+	Address      string
+	Port         int32
+	ID           string
+	ClaimedUntil time.Time
+}
+
+func (q *Queries) SaveServer(ctx context.Context, arg SaveServerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveServer,
+		arg.Server,
+		arg.Address,
+		arg.Port,
+		arg.ID,
+		arg.ClaimedUntil,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const undoMatch = `-- name: UndoMatch :execrows
+UPDATE matches
+SET next_request_at = NULL, closes_at = $1::timestamptz
+WHERE id = $2
+  AND next_request_at = $3::timestamptz
+`
+
+type UndoMatchParams struct {
+	ClosesAt     time.Time
+	ID           string
+	ClaimedUntil time.Time
+}
+
+func (q *Queries) UndoMatch(ctx context.Context, arg UndoMatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, undoMatch, arg.ClosesAt, arg.ID, arg.ClaimedUntil)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

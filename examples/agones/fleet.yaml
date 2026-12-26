@@ -1,0 +1,19 @@
+apiVersion: agones.dev/v1
+kind: Fleet
+metadata:
+  name: duel-servers
+spec:
+  replicas: 3
+  template:
+    spec:
+      ports:
+        - name: game
+          containerPort: 7654
+      template:
+        spec:
+          containers:
+            - name: game
+              image: us-docker.pkg.dev/agones-images/examples/simple-game-server:0.47
+              resources:
+                requests: {memory: 32Mi, cpu: 20m}
+                limits: {memory: 64Mi, cpu: 200m}

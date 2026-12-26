@@ -27,6 +27,8 @@ goals:
     limit: 70
     groupBonus: {2: 25}
 regions: {names: [sa-east, us-east], ideal: 80, limit: 160}
+fleet: ranked-servers
+maxDuration: 1h
 `
 
 func TestParseRules(t *testing.T) {
@@ -40,7 +42,9 @@ func TestParseRules(t *testing.T) {
 			{Signal: "skill", Measure: matchmaking.MeasureSpread, Ideal: 400, Limit: matchmaking.NoLimit},
 			{Signal: "skill", Measure: matchmaking.MeasureBalance, Ideal: 35, Limit: 70, GroupBonus: map[int]float64{2: 25}},
 		},
-		Regions: matchmaking.Regions{Names: []matchmaking.Region{"sa-east", "us-east"}, Ideal: 80, Limit: 160},
+		Regions:     matchmaking.Regions{Names: []matchmaking.Region{"sa-east", "us-east"}, Ideal: 80, Limit: 160},
+		Fleet:       "ranked-servers",
+		MaxDuration: time.Hour,
 	}
 
 	got, err := config.ParseRules([]byte(ranked))
