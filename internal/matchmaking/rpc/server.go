@@ -44,8 +44,8 @@ type server struct {
 	logger       *slog.Logger
 }
 
-func NewHandler(createTicket *application.CreateTicketHandler, getTicket *application.GetTicketHandler, cancelTicket *application.CancelTicketHandler, logger *slog.Logger) http.Handler {
-	services := connect.NewServer()
+func NewHandler(createTicket *application.CreateTicketHandler, getTicket *application.GetTicketHandler, cancelTicket *application.CancelTicketHandler, logger *slog.Logger, interceptors ...connect.ServerInterceptor) http.Handler {
+	services := connect.NewServer(interceptors...)
 	matchmakingv1connect.RegisterMatchmakingServiceHandler(services, &server{
 		createTicket: createTicket, getTicket: getTicket, cancelTicket: cancelTicket, logger: logger,
 	})

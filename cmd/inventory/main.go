@@ -12,12 +12,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/VictoriaMetrics/metrics"
+
 	"github.com/lisboon/lexy/internal/auth"
 	"github.com/lisboon/lexy/internal/inventory/application"
 	inventorypostgres "github.com/lisboon/lexy/internal/inventory/postgres"
 	"github.com/lisboon/lexy/internal/inventory/rpc"
 	"github.com/lisboon/lexy/internal/platform/background"
 	"github.com/lisboon/lexy/internal/platform/httpserver"
+	"github.com/lisboon/lexy/internal/platform/monitoring"
 	"github.com/lisboon/lexy/internal/platform/postgres"
 	"github.com/lisboon/lexy/internal/platform/retention"
 )
@@ -53,14 +56,18 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
-	repository := inventorypostgres.NewRepository(pool)
-	go background.Repeat(ctx, logger, "delete old transactions", cleanInterval, retention.Clean(repository.DeleteTransactions, time.Now))
+	set := metrics.NewSet()
+	monitoring.CountConnections(set, pool)
+	repository, tasks := inventorypostgres.NewRepository(pool), background.NewTasks(logger, set)
+	go tasks.Repeat(ctx, "delete old transactions", cleanInterval, retention.Clean(repository.DeleteTransactions, time.Now))
 
 	handler := rpc.NewHandler(
 		application.NewApplyTransactionsHandler(repository),
 		application.NewGetInventoryHandler(repository),
 		logger,
+		monitoring.CountRequests(set),
 	)
 	server := httpserver.New(cmp.Or(os.Getenv("LEXY_ADDRESS"), ":8080"), writeTimeout, tokens.Require(logger, handler))
-	return httpserver.Serve(ctx, logger, server)
+	metricsServer := httpserver.New(cmp.Or(os.Getenv("LEXY_METRICS_ADDRESS"), ":9090"), writeTimeout, monitoring.NewHandler(set))
+	return httpserver.Serve(ctx, logger, server, metricsServer)
 }
