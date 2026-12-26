@@ -35,7 +35,7 @@ What is missing or incomplete, and when to come back to it. Remove a line in the
 | Debt | Effect | When |
 | --- | --- | --- |
 | The 30 days that records are kept cannot be changed | A studio that needs a longer history copies the tables | First studio that needs it |
-| No manifests to run Lexy itself on Kubernetes, and no published images | Each studio writes its own | First release |
+| The services use the database user that applies the migrations | An attacker inside a service can change the tables | First studio that needs two users |
 | No instructions to back up and restore the databases | Each studio writes its own | First release |
 | No load test on real servers | Limits are known only on one laptop | Before the first production use |
 | Instances depend on synchronized clocks (NTP) | A group that was told `EXPIRED` can get a match | If a studio cannot guarantee it |

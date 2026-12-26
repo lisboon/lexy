@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: lexy-matchmaking-token
+  annotations:
+    kubernetes.io/service-account.name: lexy-matchmaking
+type: kubernetes.io/service-account-token
