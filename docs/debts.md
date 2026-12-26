@@ -34,7 +34,7 @@ What is missing or incomplete, and when to come back to it. Remove a line in the
 
 | Debt | Effect | When |
 | --- | --- | --- |
-| Old tickets, matches and transactions are never deleted | The databases only grow | Before the first production use |
+| The 30 days that records are kept cannot be changed | A studio that needs a longer history copies the tables | First studio that needs it |
 | No metrics | Problems are only seen in the logs | Before the first production use |
 | No manifests to run Lexy itself on Kubernetes, and no published images | Each studio writes its own | First release |
 | No instructions to back up and restore the databases | Each studio writes its own | First release |

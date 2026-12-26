@@ -131,6 +131,8 @@ Each service has its own database, `inventory` and `matchmaking`, with `lexy` as
 
 `GET /healthz` answers 200 while the service accepts requests. It does not check the database, so a database failure does not restart every instance.
 
+The services delete transactions, tickets and matches after 30 days. The items of the players stay. Until then, sending the same id again is safe.
+
 Run several instances of matchmaking for availability: one forms the matches of each queue, and `SELECT * FROM queue_leases` shows which. A log with `was slow` means that a round took more than 3 seconds. Keep the clocks of the machines synchronized (NTP): with a difference, a group that was told `EXPIRED` can still get a match.
 
 ---
