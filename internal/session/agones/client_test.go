@@ -1,15 +1,22 @@
 package agones_test
 
 import (
+	"context"
+	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"io"
+	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/lisboon/lexy/internal/session"
 	"github.com/lisboon/lexy/internal/session/agones"
@@ -17,7 +24,7 @@ import (
 
 const (
 	allocations = "POST /apis/allocation.agones.dev/v1/namespaces/games/gameserverallocations"
-	gameServer  = "DELETE /apis/agones.dev/v1/namespaces/games/gameservers/duos-1"
+	gameServers = "DELETE /apis/agones.dev/v1/namespaces/games/gameservers?labelSelector=lexy.dev%2Fmatch%3Dmatch"
 	allocated   = `{"status":{"state":"Allocated","gameServerName":"duos-1","address":"10.0.0.1","ports":[{"name":"game","port":7152},{"name":"query","port":7153}]}}`
 	unallocated = `{"status":{"state":"UnAllocated"}}`
 )
@@ -28,17 +35,18 @@ type answer struct {
 }
 
 type cluster struct {
-	client    *agones.Client
-	tokenFile string
-	requests  []string
-	tokens    []string
+	client   *agones.Client
+	settings agones.Cluster
+	listener *listener
+	requests []string
+	tokens   []string
 }
 
 func newCluster(t *testing.T, answers map[string]answer) *cluster {
 	t.Helper()
-	fake := &cluster{tokenFile: filepath.Join(t.TempDir(), "token")}
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		request := r.Method + " " + r.URL.Path
+	fake := &cluster{}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		request := r.Method + " " + r.URL.RequestURI()
 		body, _ := io.ReadAll(r.Body)
 		fake.requests = append(fake.requests, strings.TrimSpace(request+" "+string(body)))
 		fake.tokens = append(fake.tokens, r.Header.Get("Authorization"))
@@ -49,11 +57,17 @@ func newCluster(t *testing.T, answers map[string]answer) *cluster {
 		w.WriteHeader(found.status)
 		_, _ = io.WriteString(w, found.body)
 	}))
+	fake.listener = &listener{Listener: server.Listener}
+	server.Listener = fake.listener
+	server.EnableHTTP2 = true
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	server.StartTLS()
 	t.Cleanup(server.Close)
-	caFile := filepath.Join(t.TempDir(), "ca.crt")
-	writeFile(t, caFile, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})))
-	writeFile(t, fake.tokenFile, "first\n")
-	client, err := agones.NewClient(agones.Cluster{Server: server.URL + "/", Namespace: "games", TokenFile: fake.tokenFile, CAFile: caFile})
+	folder := t.TempDir()
+	fake.settings = agones.Cluster{Server: server.URL + "/", Namespace: "games", TokenFile: filepath.Join(folder, "token"), CAFile: filepath.Join(folder, "ca.crt")}
+	writeFile(t, fake.settings.CAFile, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})))
+	writeFile(t, fake.settings.TokenFile, "first\n")
+	client, err := agones.NewClient(fake.settings)
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
@@ -113,7 +127,7 @@ func TestTheTokenCanBeRotated(t *testing.T) {
 	cluster := newCluster(t, map[string]answer{allocations: {http.StatusCreated, allocated}})
 
 	for _, token := range []string{"first", "second"} {
-		writeFile(t, cluster.tokenFile, token)
+		writeFile(t, cluster.settings.TokenFile, token)
 		if _, err := cluster.client.Open(t.Context(), session.Session{ID: "match"}); err != nil {
 			t.Fatalf("Open: %v", err)
 		}
@@ -124,31 +138,79 @@ func TestTheTokenCanBeRotated(t *testing.T) {
 	}
 }
 
-func TestClose(t *testing.T) {
-	tests := map[string]struct {
-		answers  map[string]answer
-		requests int
-		failed   bool
-	}{
-		"running":             {map[string]answer{allocations: {http.StatusCreated, allocated}, gameServer: {http.StatusOK, "{}"}}, 2, false},
-		"already closed":      {map[string]answer{allocations: {http.StatusCreated, unallocated}}, 1, false},
-		"closed at that time": {map[string]answer{allocations: {http.StatusCreated, allocated}, gameServer: {http.StatusNotFound, "{}"}}, 2, false},
-		"search refused":      {map[string]answer{allocations: {http.StatusForbidden, ""}}, 1, true},
-		"delete refused":      {map[string]answer{allocations: {http.StatusCreated, allocated}, gameServer: {http.StatusForbidden, ""}}, 2, true},
+func TestCloseDeletesEveryServerOfTheMatch(t *testing.T) {
+	for status, closed := range map[int]bool{http.StatusOK: true, http.StatusForbidden: false} {
+		cluster := newCluster(t, map[string]answer{gameServers: {status, "{}"}})
+
+		err := cluster.client.Close(t.Context(), "match")
+
+		if (err == nil) != closed || !slices.Equal(cluster.requests, []string{gameServers}) {
+			t.Errorf("%d: err = %v after %q", status, err, cluster.requests)
+		}
 	}
-	for name, test := range tests {
-		t.Run(name, func(t *testing.T) {
-			cluster := newCluster(t, test.answers)
+}
 
-			err := cluster.client.Close(t.Context(), "match")
+func TestAnotherCertificateIsRefused(t *testing.T) {
+	cluster := newCluster(t, nil)
+	cluster.settings.Server = strings.Replace(cluster.settings.Server, "127.0.0.1", "localhost", 1)
+	client, err := agones.NewClient(cluster.settings)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
 
-			if (err != nil) != test.failed || len(cluster.requests) != test.requests {
-				t.Fatalf("err = %v after %q", err, cluster.requests)
-			}
-			if strings.Contains(cluster.requests[0], "Ready") {
-				t.Fatalf("closing can take a free server: %s", cluster.requests[0])
-			}
-		})
+	err = client.Close(t.Context(), "match")
+
+	if wrongName := new(x509.HostnameError); !errors.As(err, wrongName) || len(cluster.tokens) != 0 {
+		t.Fatalf("err = %v, tokens = %q, want the certificate refused", err, cluster.tokens)
+	}
+}
+
+type mutedConn struct {
+	net.Conn
+	muted atomic.Bool
+}
+
+func (c *mutedConn) Write(content []byte) (int, error) {
+	if c.muted.Load() {
+		return len(content), nil
+	}
+	return c.Conn.Write(content)
+}
+
+type listener struct {
+	net.Listener
+	last atomic.Pointer[mutedConn]
+}
+
+func (l *listener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	accepted := &mutedConn{Conn: conn}
+	l.last.Store(accepted)
+	return accepted, nil
+}
+
+func TestAConnectionThatStoppedAnsweringIsReplaced(t *testing.T) {
+	cluster := newCluster(t, map[string]answer{gameServers: {http.StatusOK, "{}"}})
+	closeSession := func() error {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		return cluster.client.Close(ctx, "match")
+	}
+	if err := closeSession(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	cluster.listener.last.Load().muted.Store(true)
+	if err := closeSession(); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Close = %v, want no answer", err)
+	}
+
+	time.Sleep(5 * time.Second)
+
+	if err := closeSession(); err != nil {
+		t.Fatalf("Close = %v, want a new connection", err)
 	}
 }
 

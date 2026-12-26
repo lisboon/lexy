@@ -65,7 +65,7 @@ func TestAMatchGetsAServerAndTheServerIsClosed(t *testing.T) {
 	closed := make(chan string, 1)
 	clusters := writeCluster(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodDelete {
-			closed <- r.URL.Path
+			closed <- r.URL.Query().Get("labelSelector")
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
@@ -112,9 +112,9 @@ maxDuration: 1h
 			t.Fatalf("end the match: %v", err)
 		}
 		select {
-		case path := <-closed:
-			if !strings.HasSuffix(path, "/gameservers/duos-1") {
-				t.Errorf("closed %s, want duos-1", path)
+		case selector := <-closed:
+			if !strings.HasPrefix(selector, "lexy.dev/match=") {
+				t.Errorf("closed %q, want the servers of the match", selector)
 			}
 		case <-time.After(10 * time.Second):
 			t.Error("the forgotten server was not closed")
