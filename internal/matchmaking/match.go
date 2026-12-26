@@ -143,13 +143,12 @@ func (q Queue) lines(waiting []*Ticket) []*line {
 }
 
 func (q Queue) reach(overdue bool) float64 {
-	reach := float64(NoLimit)
 	for _, goal := range q.spreads {
 		if goal.Signal == q.signal {
-			reach = q.reachOf(goal, overdue)
+			return q.reachOf(goal, overdue)
 		}
 	}
-	return reach
+	return NoLimit
 }
 
 func (q Queue) reachOf(goal Goal, overdue bool) float64 {
