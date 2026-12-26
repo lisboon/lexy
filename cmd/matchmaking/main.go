@@ -33,6 +33,9 @@ const (
 	openInterval  = 500 * time.Millisecond
 	closeInterval = 5 * time.Second
 	cleanInterval = time.Minute
+
+	matchesPerBatch = 10
+	ticketsPerBatch = 1000
 )
 
 func main() {
@@ -94,8 +97,8 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		})
 	}
 
-	go tasks.Repeat(ctx, "delete old matches", cleanInterval, retention.Clean(repository.DeleteMatches, time.Now))
-	go tasks.Repeat(ctx, "delete old tickets", cleanInterval, retention.Clean(repository.DeleteUnmatchedTickets, time.Now))
+	go tasks.Repeat(ctx, "delete old matches", cleanInterval, retention.Clean(repository.DeleteMatches, matchesPerBatch, time.Now))
+	go tasks.Repeat(ctx, "delete old tickets", cleanInterval, retention.Clean(repository.DeleteUnmatchedTickets, ticketsPerBatch, time.Now))
 
 	handler := rpc.NewHandler(
 		application.NewCreateTicketHandler(queues, repository, time.Now),
