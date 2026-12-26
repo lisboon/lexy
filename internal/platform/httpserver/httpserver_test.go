@@ -90,8 +90,11 @@ func TestAFailedServerStopsTheOthers(t *testing.T) {
 	good, bad := httpservertest.FreeAddress(t), "127.0.0.1:not-a-port"
 	servers := []*http.Server{httpserver.New(good, time.Minute, http.NotFoundHandler()), httpserver.New(bad, time.Minute, http.NotFoundHandler())}
 
-	if err := httpserver.Serve(t.Context(), slog.New(slog.DiscardHandler), servers...); err == nil {
-		t.Fatal("the failure was not reported")
+	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
+	defer stop()
+
+	if err := httpserver.Serve(ctx, slog.New(slog.DiscardHandler), servers...); err == nil || ctx.Err() != nil {
+		t.Fatalf("err = %v, stopped by the test = %v, want the failure at once", err, ctx.Err() != nil)
 	}
 }
 

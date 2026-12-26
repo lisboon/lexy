@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -112,9 +113,18 @@ maxDuration: 1h
 			`lexy_requests_total{method="CreateTicket",code="ok"} 1`,
 			`lexy_server_requests_total{region="sa-east",fleet="duos",result="given"} 1`,
 			`lexy_matches_total{queue="solo"} 1`,
+			`lexy_waiting_tickets{queue="solo"}`,
+			`lexy_ticket_lifetime_seconds{queue="solo"} 60`,
 			`lexy_task_runs_total{task="form matches of solo"}`,
+			`lexy_task_runs_total{task="delete old matches"}`,
+			`lexy_task_runs_total{task="delete old tickets"}`,
 			`lexy_database_connections_max `,
 		)
+		alerts, err := os.ReadFile("../../examples/metrics/alerts.yaml")
+		if err != nil {
+			t.Fatalf("ReadFile: %v", err)
+		}
+		httpservertest.AssertMetrics(t, metricsAddress, regexp.MustCompile(`lexy_\w+`).FindAllString(string(alerts), -1)...)
 		if _, err := pool.Exec(t.Context(), "UPDATE matches SET closes_at = now()"); err != nil {
 			t.Fatalf("end the match: %v", err)
 		}

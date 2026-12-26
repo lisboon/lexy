@@ -33,6 +33,9 @@ const (
 	openInterval  = 500 * time.Millisecond
 	closeInterval = 5 * time.Second
 	cleanInterval = time.Minute
+
+	matchesPerBatch = 10
+	ticketsPerBatch = 1000
 )
 
 func main() {
@@ -77,6 +80,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	formMatches := application.NewFormMatchesHandler(storage, time.Now)
 	go tasks.Repeat(ctx, "check followed tickets", checkInterval, watcher.Check)
 	for name, queue := range queues {
+		monitoring.ShowLifetime(set, queue)
 		go tasks.Repeat(ctx, "form matches of "+string(name), formInterval, func(ctx context.Context) error {
 			_, err := formMatches.Handle(ctx, queue)
 			return err
@@ -94,8 +98,8 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		})
 	}
 
-	go tasks.Repeat(ctx, "delete old matches", cleanInterval, retention.Clean(repository.DeleteMatches, time.Now))
-	go tasks.Repeat(ctx, "delete old tickets", cleanInterval, retention.Clean(repository.DeleteUnmatchedTickets, time.Now))
+	go tasks.Repeat(ctx, "delete old matches", cleanInterval, retention.Clean(repository.DeleteMatches, matchesPerBatch, time.Now))
+	go tasks.Repeat(ctx, "delete old tickets", cleanInterval, retention.Clean(repository.DeleteUnmatchedTickets, ticketsPerBatch, time.Now))
 
 	handler := rpc.NewHandler(
 		application.NewCreateTicketHandler(queues, repository, time.Now),

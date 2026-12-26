@@ -32,7 +32,7 @@ func WatchStorage(storage Storage, set *metrics.Set, now func() time.Time) Stora
 
 func (s *watchedStorage) LeaseQueue(ctx context.Context, queue matchmaking.QueueName) (bool, error) {
 	leased, err := s.Storage.LeaseQueue(ctx, queue)
-	if err == nil && !leased {
+	if !leased {
 		s.showLine(queue, 0, 0)
 	}
 	return leased, err
@@ -87,6 +87,10 @@ func (s *watchedStorage) countMatch(queue matchmaking.QueueName, arrivals []time
 	for _, arrival := range arrivals {
 		waits.Update(s.now().Sub(arrival).Seconds())
 	}
+}
+
+func ShowLifetime(set *metrics.Set, queue matchmaking.Queue) {
+	set.GetOrCreateGauge(fmt.Sprintf("lexy_ticket_lifetime_seconds{queue=%q}", queue.Name()), nil).Set(queue.TicketLifetime().Seconds())
 }
 
 type watchedOpener struct {

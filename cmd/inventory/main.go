@@ -28,6 +28,8 @@ import (
 const (
 	writeTimeout  = 20 * time.Second
 	cleanInterval = time.Minute
+
+	transactionsPerBatch = 1000
 )
 
 func main() {
@@ -59,7 +61,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	set := metrics.NewSet()
 	monitoring.CountConnections(set, pool)
 	repository, tasks := inventorypostgres.NewRepository(pool), background.NewTasks(logger, set)
-	go tasks.Repeat(ctx, "delete old transactions", cleanInterval, retention.Clean(repository.DeleteTransactions, time.Now))
+	go tasks.Repeat(ctx, "delete old transactions", cleanInterval, retention.Clean(repository.DeleteTransactions, transactionsPerBatch, time.Now))
 
 	handler := rpc.NewHandler(
 		application.NewApplyTransactionsHandler(repository),

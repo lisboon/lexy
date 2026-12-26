@@ -144,6 +144,7 @@ Run several instances of matchmaking for availability: one forms the matches of 
 | ------------------------------- | ------------------------------------------------------------------------ |
 | `lexy_waiting_tickets`          | Groups in the line of each queue                                         |
 | `lexy_longest_wait_seconds`     | How long the oldest group in the line has waited                         |
+| `lexy_ticket_lifetime_seconds`  | How long a ticket of the queue lives                                     |
 | `lexy_ticket_wait_seconds`      | How long groups waited until they got a match, with its server if any    |
 | `lexy_matches_total`            | Matches delivered                                                        |
 | `lexy_server_requests_total`    | Servers asked to each region, by result: `given`, `full` or `failed`     |
@@ -152,7 +153,9 @@ Run several instances of matchmaking for availability: one forms the matches of 
 | `lexy_task_*`                   | Runs, failures and time of the background tasks                          |
 | `lexy_database_connections_*`   | Connections in use and the maximum                                       |
 
-Only the instance that forms the matches of a queue shows its line, the others show 0: use `max by (queue)`. [`examples/metrics/alerts.yaml`](examples/metrics/alerts.yaml) has alerts ready for Prometheus.
+Only the instance that forms the matches of a queue shows its line, the others show 0: use `max by (queue)`. A group whose match waits for a server is no longer in the line: watch `lexy_server_requests_total`. Calls without a valid token are only in the log.
+
+[`examples/metrics/alerts.yaml`](examples/metrics/alerts.yaml) has alerts for a Prometheus that reads the metrics every 15 seconds. Remove `InventoryDown` or `MatchmakingDown` if you do not run that service.
 
 ---
 

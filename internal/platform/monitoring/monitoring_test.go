@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/VictoriaMetrics/metrics"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lisboon/lexy/internal/platform/monitoring"
 )
@@ -36,6 +37,22 @@ func TestRequestsAreCountedByMethodAndCode(t *testing.T) {
 		if !strings.Contains(page, line) {
 			t.Errorf("the page has no %s:\n%s", line, page)
 		}
+	}
+}
+
+func TestConnectionsAreShown(t *testing.T) {
+	pool, err := pgxpool.New(t.Context(), "postgres://localhost/unused?pool_max_conns=7")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer pool.Close()
+	set := metrics.NewSet()
+
+	monitoring.CountConnections(set, pool)
+
+	page := read(t, monitoring.NewHandler(set))
+	if !strings.Contains(page, "lexy_database_connections_in_use 0\n") || !strings.Contains(page, "lexy_database_connections_max 7\n") {
+		t.Fatalf("page = %s, want 0 of 7 connections", page)
 	}
 }
 

@@ -1,0 +1,86 @@
+rule_files: [alerts.yaml]
+evaluation_interval: 15s
+tests:
+  - name: every instance stopped
+    interval: 15s
+    input_series:
+      - series: 'lexy_task_runs_total{task="form matches of duel",instance="a"}'
+        values: 0+15x20 stale
+      - series: 'lexy_task_runs_total{task="delete old transactions",instance="b"}'
+        values: 0+1x20 stale
+    alert_rule_test:
+      - {eval_time: 5m, alertname: MatchmakingDown, exp_alerts: []}
+      - {eval_time: 5m, alertname: InventoryDown, exp_alerts: []}
+      - eval_time: 7m
+        alertname: MatchmakingDown
+        exp_alerts: [{exp_annotations: {summary: No instance of matchmaking answers}}]
+      - eval_time: 7m
+        alertname: InventoryDown
+        exp_alerts: [{exp_labels: {task: delete old transactions}, exp_annotations: {summary: No instance of inventory answers}}]
+  - name: a queue stopped in an instance that answers
+    interval: 15s
+    input_series:
+      - series: 'lexy_task_runs_total{task="form matches of duel",instance="a"}'
+        values: 0+15x20 300x20
+    alert_rule_test:
+      - {eval_time: 5m, alertname: QueueStopped, exp_alerts: []}
+      - eval_time: 8m
+        alertname: QueueStopped
+        exp_alerts: [{exp_labels: {task: form matches of duel}, exp_annotations: {summary: No instance runs "form matches of duel"}}]
+  - name: one failure that passed
+    interval: 15s
+    input_series:
+      - series: 'lexy_task_failures_total{task="check followed tickets"}'
+        values: 0x20 1x40
+      - series: 'lexy_server_requests_total{region="sa",fleet="duos",result="full"}'
+        values: 0x20 1x40
+      - series: 'lexy_server_requests_total{region="sa",fleet="duos",result="failed"}'
+        values: 0x20 1x40
+      - series: 'lexy_requests_total{method="CreateTicket",code="unavailable"}'
+        values: 0x20 1x40
+    alert_rule_test:
+      - {eval_time: 8m, alertname: TaskFailing, exp_alerts: []}
+      - {eval_time: 9m, alertname: TaskFailing, exp_alerts: []}
+      - {eval_time: 8m, alertname: FleetFull, exp_alerts: []}
+      - {eval_time: 8m, alertname: ClusterFailing, exp_alerts: []}
+      - {eval_time: 8m, alertname: RequestsFailing, exp_alerts: []}
+  - name: failures that last
+    interval: 15s
+    input_series:
+      - series: 'lexy_task_failures_total{task="delete old matches"}'
+        values: 0x3 1x3 2x3 3x3 4x3 5x3 6x3 7x3 8x3 9x3
+      - series: 'lexy_task_failures_total{task="open sessions in region \"sa\""}'
+        values: 0+1x40
+      - series: 'lexy_server_requests_total{region="sa",fleet="duos",result="full"}'
+        values: 1+3x40
+      - series: 'lexy_server_requests_total{region="us",fleet="duos",result="failed"}'
+        values: 1+3x40
+      - series: 'lexy_requests_total{method="CreateTicket",code="unavailable"}'
+        values: 1+3x40
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TaskFailing
+        exp_alerts: [{exp_labels: {task: delete old matches}, exp_annotations: {summary: '"delete old matches" is failing, the log says why'}}]
+      - eval_time: 6m
+        alertname: FleetFull
+        exp_alerts: [{exp_labels: {region: sa, fleet: duos}, exp_annotations: {summary: Fleet duos has no free server in "sa"}}]
+      - eval_time: 6m
+        alertname: ClusterFailing
+        exp_alerts: [{exp_labels: {region: us}, exp_annotations: {summary: The cluster of region "us" does not give servers}}]
+      - eval_time: 6m
+        alertname: RequestsFailing
+        exp_alerts: [{exp_labels: {method: CreateTicket}, exp_annotations: {summary: 'CreateTicket is failing, the log says why'}}]
+  - name: nobody finds a match before the ticket expires
+    interval: 5s
+    input_series:
+      - series: 'lexy_longest_wait_seconds{queue="duel",instance="a"}'
+        values: 0+5x23 0+5x23
+      - series: 'lexy_longest_wait_seconds{queue="duel",instance="b"}'
+        values: 0x60
+      - series: 'lexy_ticket_lifetime_seconds{queue="duel",instance="a"}'
+        values: 120x60
+    alert_rule_test:
+      - {eval_time: 1m, alertname: PlayersWaitTooLong, exp_alerts: []}
+      - eval_time: 110s
+        alertname: PlayersWaitTooLong
+        exp_alerts: [{exp_labels: {queue: duel}, exp_annotations: {summary: Somebody waited for half the life of the ticket in duel}}]
