@@ -86,6 +86,15 @@ func TestOneConnectionHoldsManyWaitingCalls(t *testing.T) {
 	}
 }
 
+func TestAFailedServerStopsTheOthers(t *testing.T) {
+	good, bad := httpservertest.FreeAddress(t), "127.0.0.1:not-a-port"
+	servers := []*http.Server{httpserver.New(good, time.Minute, http.NotFoundHandler()), httpserver.New(bad, time.Minute, http.NotFoundHandler())}
+
+	if err := httpserver.Serve(t.Context(), slog.New(slog.DiscardHandler), servers...); err == nil {
+		t.Fatal("the failure was not reported")
+	}
+}
+
 func TestServeReportsAnAddressInUse(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

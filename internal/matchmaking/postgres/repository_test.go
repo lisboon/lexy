@@ -265,8 +265,8 @@ func TestMatchIsDroppedWhenATicketLeaves(t *testing.T) {
 
 	saved, err := service.repository.SaveMatches(t.Context(), service.queue, matches, service.now)
 
-	if len(matches) != 2 || saved != 1 || err != nil {
-		t.Fatalf("saved %d of %d matches, err = %v, want 1 of 2", saved, len(matches), err)
+	if len(matches) != 2 || len(saved) != 1 || err != nil {
+		t.Fatalf("saved %d of %d matches, err = %v, want 1 of 2", len(saved), len(matches), err)
 	}
 	service.assertStatus(t, string(matches[0].Teams[0][0].ID()), matchmaking.StatusWaiting)
 	service.assertStatus(t, string(matches[1].Teams[0][0].ID()), matchmaking.StatusMatched)
@@ -284,8 +284,8 @@ func TestTicketThatExpiresDuringTheRoundIsNotMatched(t *testing.T) {
 
 	saved, err := service.repository.SaveMatches(t.Context(), service.queue, matches, service.now.Add(time.Minute))
 
-	if len(matches) != 1 || saved != 0 || err != nil {
-		t.Fatalf("saved %d of %d matches, err = %v, want 0 of 1", saved, len(matches), err)
+	if len(matches) != 1 || len(saved) != 0 || err != nil {
+		t.Fatalf("saved %d of %d matches, err = %v, want 0 of 1", len(saved), len(matches), err)
 	}
 }
 
@@ -354,8 +354,8 @@ func TestInstancesNeverSaveTheSameTicket(t *testing.T) {
 	}
 
 	for _, want := range []int{1, 0} {
-		if saved, err := service.repository.SaveMatches(t.Context(), service.queue, matches, service.now); saved != want || err != nil {
-			t.Fatalf("saved = %d, %v, want %d", saved, err, want)
+		if saved, err := service.repository.SaveMatches(t.Context(), service.queue, matches, service.now); len(saved) != want || err != nil {
+			t.Fatalf("saved = %d, %v, want %d", len(saved), err, want)
 		}
 	}
 }

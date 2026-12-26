@@ -16,10 +16,11 @@ import (
 
 func TestServiceRequiresAToken(t *testing.T) {
 	_, err := postgrestest.Run("../../internal/inventory/postgres/migrations", func(pool *pgxpool.Pool) int {
-		token, address := strings.Repeat("a", 32), httpservertest.FreeAddress(t)
+		token, address, metricsAddress := strings.Repeat("a", 32), httpservertest.FreeAddress(t), httpservertest.FreeAddress(t)
 		t.Setenv("LEXY_DATABASE_URL", pool.Config().ConnString())
 		t.Setenv("LEXY_SERVICE_TOKENS", token)
 		t.Setenv("LEXY_ADDRESS", address)
+		t.Setenv("LEXY_METRICS_ADDRESS", metricsAddress)
 		ctx, stop := context.WithCancel(t.Context())
 		defer stop()
 		stopped := make(chan error, 1)
@@ -32,6 +33,12 @@ func TestServiceRequiresAToken(t *testing.T) {
 				t.Errorf("token %q = %d %s, want %d", sent, status, body, want)
 			}
 		}
+
+		httpservertest.AssertMetrics(t, metricsAddress,
+			`lexy_requests_total{method="GetInventory",code="ok"} 1`,
+			`lexy_task_runs_total{task="delete old transactions"}`,
+			`lexy_database_connections_max `,
+		)
 
 		stop()
 		if err := <-stopped; err != nil {

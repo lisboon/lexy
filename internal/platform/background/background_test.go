@@ -3,29 +3,54 @@ package background_test
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/VictoriaMetrics/metrics"
+
 	"github.com/lisboon/lexy/internal/platform/background"
 )
 
-func TestSlowTasksAreLogged(t *testing.T) {
-	for took, want := range map[time.Duration]bool{3 * time.Second: false, 3*time.Second + time.Millisecond: true} {
+func TestTasksAreLoggedAndCounted(t *testing.T) {
+	const slow = 3 * time.Second
+	for name, test := range map[string]struct {
+		took     time.Duration
+		err      error
+		log      string
+		failures string
+	}{
+		"usual":  {slow, nil, "", "0"},
+		"slow":   {slow + time.Millisecond, nil, `msg="form matches was slow"`, "0"},
+		"failed": {time.Second, errors.New("database"), `msg="form matches failed" error=database`, "1"},
+	} {
 		synctest.Test(t, func(t *testing.T) {
 			ctx, stop := context.WithCancel(t.Context())
-			var logs bytes.Buffer
+			time.AfterFunc(test.took+time.Millisecond, stop)
+			var logs, page bytes.Buffer
+			set := metrics.NewSet()
 
-			background.Repeat(ctx, slog.New(slog.NewTextHandler(&logs, nil)), "form matches", time.Second, func(context.Context) error {
-				time.Sleep(took)
-				stop()
-				return nil
+			background.NewTasks(slog.New(slog.NewTextHandler(&logs, nil)), set).Repeat(ctx, "form matches", time.Second, func(context.Context) error {
+				time.Sleep(test.took)
+				return test.err
 			})
 
-			if got := strings.Contains(logs.String(), "form matches was slow"); got != want {
-				t.Errorf("task of %v logged = %v, want %v: %s", took, got, want, logs.String())
+			if got := logs.String(); !strings.Contains(got, test.log) || (test.log == "" && got != "") {
+				t.Errorf("%s: logs = %q, want %q", name, got, test.log)
+			}
+			set.WritePrometheus(&page)
+			for _, line := range []string{
+				`lexy_task_runs_total{task="form matches"} 1`,
+				`lexy_task_failures_total{task="form matches"} ` + test.failures,
+				fmt.Sprintf(`lexy_task_seconds_total{task="form matches"} %v`, test.took.Seconds()),
+			} {
+				if !strings.Contains(page.String(), line) {
+					t.Errorf("%s: the page has no %s:\n%s", name, line, page.String())
+				}
 			}
 		})
 	}

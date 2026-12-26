@@ -241,6 +241,9 @@ func TestAnInstanceThatLostItsClaimChangesNothing(t *testing.T) {
 		return pending[0]
 	}
 	slow, current := claim(), claim()
+	if formed := []time.Time{slow.FormedAt, slow.FormedAt}; slow.Queue != "ranked" || !slices.EqualFunc(slow.Arrivals, formed, time.Time.Equal) {
+		t.Fatalf("queue = %q, arrivals = %v, want ranked and %v", slow.Queue, slow.Arrivals, formed)
+	}
 
 	if err := service.repository.UndoMatch(t.Context(), slow, service.now, service.now); err == nil {
 		t.Fatal("UndoMatch accepted a lost claim")

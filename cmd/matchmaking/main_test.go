@@ -29,6 +29,7 @@ func TestServiceRequiresATokenAndAnswersWaitsWhenItStops(t *testing.T) {
 		t.Setenv("LEXY_SERVICE_TOKENS", token)
 		t.Setenv("LEXY_QUEUE_FILES", examples+"duel.yaml")
 		t.Setenv("LEXY_ADDRESS", address)
+		t.Setenv("LEXY_METRICS_ADDRESS", httpservertest.FreeAddress(t))
 		ctx, stop := context.WithCancel(t.Context())
 		defer stop()
 		stopped := make(chan error, 1)
@@ -82,12 +83,13 @@ maxDuration: 1h
 		t.Fatalf("WriteFile: %v", err)
 	}
 	_, err := postgrestest.Run("../../internal/matchmaking/postgres/migrations", func(pool *pgxpool.Pool) int {
-		token, address := strings.Repeat("a", 32), httpservertest.FreeAddress(t)
+		token, address, metricsAddress := strings.Repeat("a", 32), httpservertest.FreeAddress(t), httpservertest.FreeAddress(t)
 		t.Setenv("LEXY_DATABASE_URL", pool.Config().ConnString())
 		t.Setenv("LEXY_SERVICE_TOKENS", token)
 		t.Setenv("LEXY_QUEUE_FILES", queue)
 		t.Setenv("LEXY_CLUSTER_FILE", clusters)
 		t.Setenv("LEXY_ADDRESS", address)
+		t.Setenv("LEXY_METRICS_ADDRESS", metricsAddress)
 		ctx, stop := context.WithCancel(t.Context())
 		stopped := make(chan error, 1)
 		go func() { stopped <- run(ctx, slog.New(slog.DiscardHandler)) }()
@@ -106,6 +108,13 @@ maxDuration: 1h
 		if _, answer := httpservertest.Post(t, get, token, `{"ticketId":"1","waitSeconds":9}`); !strings.Contains(answer, `"address":"10.0.0.1"`) || !strings.Contains(answer, `"port":7152`) {
 			t.Fatalf("ticket = %s, want the address of the server", answer)
 		}
+		httpservertest.AssertMetrics(t, metricsAddress,
+			`lexy_requests_total{method="CreateTicket",code="ok"} 1`,
+			`lexy_server_requests_total{region="sa-east",fleet="duos",result="given"} 1`,
+			`lexy_matches_total{queue="solo"} 1`,
+			`lexy_task_runs_total{task="form matches of solo"}`,
+			`lexy_database_connections_max `,
+		)
 		if _, err := pool.Exec(t.Context(), "UPDATE matches SET closes_at = now()"); err != nil {
 			t.Fatalf("end the match: %v", err)
 		}
