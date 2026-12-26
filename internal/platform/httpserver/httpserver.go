@@ -2,10 +2,12 @@ package httpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -36,7 +38,22 @@ func New(address string, writeTimeout time.Duration, handler http.Handler) *http
 	}
 }
 
-func Serve(ctx context.Context, logger *slog.Logger, server *http.Server) error {
+func Serve(ctx context.Context, logger *slog.Logger, servers ...*http.Server) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	var wg sync.WaitGroup
+	failures := make([]error, len(servers))
+	for i, server := range servers {
+		wg.Go(func() {
+			failures[i] = serve(ctx, logger, server)
+			stop()
+		})
+	}
+	wg.Wait()
+	return errors.Join(failures...)
+}
+
+func serve(ctx context.Context, logger *slog.Logger, server *http.Server) error {
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", server.Addr)
 	if err != nil {
 		return err
