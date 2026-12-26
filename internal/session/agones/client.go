@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/lisboon/lexy/internal/session"
 )
@@ -23,6 +24,8 @@ const (
 	playersAnnotation = "lexy.dev/players"
 	maxAnswer         = 1 << 20
 	maxErrorText      = 300
+	pingAfter         = 3 * time.Second
+	pingTimeout       = 2 * time.Second
 )
 
 var (
@@ -55,13 +58,14 @@ func NewClient(cluster Cluster) (*Client, error) {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = &tls.Config{RootCAs: trusted, MinVersion: tls.VersionTLS12}
+	transport.HTTP2 = &http.HTTP2Config{SendPingTimeout: pingAfter, PingTimeout: pingTimeout}
 
 	path := "/v1/namespaces/" + url.PathEscape(cluster.Namespace)
 	server := strings.TrimSuffix(cluster.Server, "/") + "/apis/"
 	return &Client{
 		http:        &http.Client{Transport: transport},
 		allocations: server + "allocation.agones.dev" + path + "/gameserverallocations",
-		gameServers: server + "agones.dev" + path + "/gameservers/",
+		gameServers: server + "agones.dev" + path + "/gameservers",
 		tokenFile:   cluster.TokenFile,
 	}, nil
 }
@@ -72,7 +76,10 @@ func (c *Client) Open(ctx context.Context, opened session.Session) (session.Serv
 		return session.Server{}, err
 	}
 	return c.allocate(ctx, allocationSpec{
-		Selectors: []selector{serverOf(opened.ID), {State: "Ready", Labels: map[string]string{fleetLabel: opened.Fleet}}},
+		Selectors: []selector{
+			{State: "Allocated", Labels: map[string]string{matchLabel: string(opened.ID)}},
+			{State: "Ready", Labels: map[string]string{fleetLabel: opened.Fleet}},
+		},
 		Metadata: metadata{
 			Labels:      map[string]string{matchLabel: string(opened.ID)},
 			Annotations: map[string]string{playersAnnotation: string(players)},
@@ -81,18 +88,11 @@ func (c *Client) Open(ctx context.Context, opened session.Session) (session.Serv
 }
 
 func (c *Client) Close(ctx context.Context, id session.ID) error {
-	server, err := c.allocate(ctx, allocationSpec{Selectors: []selector{serverOf(id)}})
-	if errors.Is(err, session.ErrNoServer) {
-		return nil
-	}
+	status, answer, err := c.send(ctx, http.MethodDelete, c.gameServers+"?labelSelector="+url.QueryEscape(matchLabel+"="+string(id)), nil)
 	if err != nil {
 		return err
 	}
-	status, answer, err := c.send(ctx, http.MethodDelete, c.gameServers+url.PathEscape(server.Name), nil)
-	if err != nil {
-		return err
-	}
-	if status != http.StatusOK && status != http.StatusAccepted && status != http.StatusNotFound {
+	if status != http.StatusOK {
 		return statusError(status, answer)
 	}
 	return nil
@@ -135,10 +135,6 @@ func (c *Client) send(ctx context.Context, method, address string, body []byte) 
 	defer func() { _ = response.Body.Close() }()
 	answer, err := io.ReadAll(io.LimitReader(response.Body, maxAnswer))
 	return response.StatusCode, answer, err
-}
-
-func serverOf(id session.ID) selector {
-	return selector{State: "Allocated", Labels: map[string]string{matchLabel: string(id)}}
 }
 
 func statusError(status int, answer []byte) error {
