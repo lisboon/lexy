@@ -12,12 +12,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/VictoriaMetrics/metrics"
+
 	"github.com/lisboon/lexy/internal/auth"
 	"github.com/lisboon/lexy/internal/matchmaking/application"
+	"github.com/lisboon/lexy/internal/matchmaking/monitoring"
 	matchmakingpostgres "github.com/lisboon/lexy/internal/matchmaking/postgres"
 	"github.com/lisboon/lexy/internal/matchmaking/rpc"
 	"github.com/lisboon/lexy/internal/platform/background"
 	"github.com/lisboon/lexy/internal/platform/httpserver"
+	platformmonitoring "github.com/lisboon/lexy/internal/platform/monitoring"
 	"github.com/lisboon/lexy/internal/platform/postgres"
 	"github.com/lisboon/lexy/internal/platform/retention"
 )
@@ -65,38 +69,43 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
-	repository := matchmakingpostgres.NewRepository(pool)
+	set := metrics.NewSet()
+	platformmonitoring.CountConnections(set, pool)
+	repository, tasks := matchmakingpostgres.NewRepository(pool), background.NewTasks(logger, set)
+	storage := monitoring.WatchStorage(repository, set, time.Now)
 	watcher := application.NewTicketWatcher(repository, time.Now)
-	formMatches := application.NewFormMatchesHandler(repository, time.Now)
-	go background.Repeat(ctx, logger, "check followed tickets", checkInterval, watcher.Check)
+	formMatches := application.NewFormMatchesHandler(storage, time.Now)
+	go tasks.Repeat(ctx, "check followed tickets", checkInterval, watcher.Check)
 	for name, queue := range queues {
-		go background.Repeat(ctx, logger, "form matches of "+string(name), formInterval, func(ctx context.Context) error {
+		go tasks.Repeat(ctx, "form matches of "+string(name), formInterval, func(ctx context.Context) error {
 			_, err := formMatches.Handle(ctx, queue)
 			return err
 		})
 	}
 
 	for region, cluster := range clusters {
-		openSessions := application.NewOpenSessionsHandler(repository, cluster, time.Now)
+		openSessions := application.NewOpenSessionsHandler(storage, monitoring.WatchOpener(cluster, set, region), time.Now)
 		closeSessions := application.NewCloseSessionsHandler(repository, cluster, time.Now)
-		go background.Repeat(ctx, logger, fmt.Sprintf("open sessions in region %q", region), openInterval, func(ctx context.Context) error {
+		go tasks.Repeat(ctx, fmt.Sprintf("open sessions in region %q", region), openInterval, func(ctx context.Context) error {
 			return openSessions.Handle(ctx, region)
 		})
-		go background.Repeat(ctx, logger, fmt.Sprintf("close sessions in region %q", region), closeInterval, func(ctx context.Context) error {
+		go tasks.Repeat(ctx, fmt.Sprintf("close sessions in region %q", region), closeInterval, func(ctx context.Context) error {
 			return closeSessions.Handle(ctx, region)
 		})
 	}
 
-	go background.Repeat(ctx, logger, "delete old matches", cleanInterval, retention.Clean(repository.DeleteMatches, time.Now))
-	go background.Repeat(ctx, logger, "delete old tickets", cleanInterval, retention.Clean(repository.DeleteUnmatchedTickets, time.Now))
+	go tasks.Repeat(ctx, "delete old matches", cleanInterval, retention.Clean(repository.DeleteMatches, time.Now))
+	go tasks.Repeat(ctx, "delete old tickets", cleanInterval, retention.Clean(repository.DeleteUnmatchedTickets, time.Now))
 
 	handler := rpc.NewHandler(
 		application.NewCreateTicketHandler(queues, repository, time.Now),
 		application.NewGetTicketHandler(repository, watcher, time.Now),
 		application.NewCancelTicketHandler(repository, time.Now),
 		logger,
+		platformmonitoring.CountRequests(set),
 	)
 	server := httpserver.New(cmp.Or(os.Getenv("LEXY_ADDRESS"), ":8080"), writeTimeout, tokens.Require(logger, handler))
 	server.RegisterOnShutdown(watcher.Stop)
-	return httpserver.Serve(ctx, logger, server)
+	metricsServer := httpserver.New(cmp.Or(os.Getenv("LEXY_METRICS_ADDRESS"), ":9090"), writeTimeout, platformmonitoring.NewHandler(set))
+	return httpserver.Serve(ctx, logger, server, metricsServer)
 }

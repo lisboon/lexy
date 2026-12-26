@@ -51,3 +51,21 @@ func Post(t *testing.T, url, token, body string) (status int, answer string) {
 	}
 	return response.StatusCode, string(content)
 }
+
+func AssertMetrics(t *testing.T, address string, want ...string) {
+	t.Helper()
+	response, err := http.Get("http://" + address + "/metrics")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	page, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("ReadAll: %v", err)
+	}
+	for _, line := range want {
+		if !strings.Contains(string(page), line) {
+			t.Errorf("the page has no %s:\n%s", line, page)
+		}
+	}
+}

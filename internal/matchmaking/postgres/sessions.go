@@ -44,15 +44,18 @@ func (r *Repository) ClaimPendingSessions(ctx context.Context, region matchmakin
 	if err != nil {
 		return nil, fmt.Errorf("list teams: %w", err)
 	}
-	teams := make(map[string][][]string, len(claimed))
+	teams, arrivals := make(map[string][][]string, len(claimed)), make(map[string][]time.Time, len(claimed))
 	for _, row := range rows {
 		teams[row.MatchID] = addToTeam(teams[row.MatchID], row.Team, row.PlayerIds)
+		arrivals[row.MatchID] = append(arrivals[row.MatchID], row.CreatedAt)
 	}
 
 	pending := make([]application.PendingSession, len(claimed))
 	for i, row := range claimed {
 		pending[i] = application.PendingSession{
 			Session:      session.Session{ID: session.ID(row.ID), Fleet: row.Fleet, Teams: teams[row.ID]},
+			Queue:        matchmaking.QueueName(row.Queue),
+			Arrivals:     arrivals[row.ID],
 			FormedAt:     row.FormedAt,
 			ClaimedUntil: row.ClaimedUntil,
 		}

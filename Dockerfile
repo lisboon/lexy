@@ -8,5 +8,5 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /service "./cmd/${SERVI
 
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /service /service
-EXPOSE 8080
+EXPOSE 8080 9090
 ENTRYPOINT ["/service"]

@@ -121,19 +121,38 @@ Each service has its own database, `inventory` and `matchmaking`, with `lexy` as
 
 ### Configuration
 
-| Variable              | Value                                                                                   |
-| --------------------- | --------------------------------------------------------------------------------------- |
-| `LEXY_DATABASE_URL`   | PostgreSQL connection string. Required. `pool_max_conns` sets the size of the pool      |
-| `LEXY_SERVICE_TOKENS` | Tokens accepted from game servers, separated by commas, 32 characters or more. Required |
-| `LEXY_QUEUE_FILES`    | Files of the matchmaking queues, separated by commas. Required by matchmaking           |
-| `LEXY_CLUSTER_FILE`   | File of the clusters with Agones. Required when a queue has a `fleet`                   |
-| `LEXY_ADDRESS`        | Address to listen on. Default `:8080`                                                   |
+| Variable               | Value                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| `LEXY_DATABASE_URL`    | PostgreSQL connection string. Required. `pool_max_conns` sets the size of the pool      |
+| `LEXY_SERVICE_TOKENS`  | Tokens accepted from game servers, separated by commas, 32 characters or more. Required |
+| `LEXY_QUEUE_FILES`     | Files of the matchmaking queues, separated by commas. Required by matchmaking           |
+| `LEXY_CLUSTER_FILE`    | File of the clusters with Agones. Required when a queue has a `fleet`                   |
+| `LEXY_ADDRESS`         | Address to listen on. Default `:8080`                                                   |
+| `LEXY_METRICS_ADDRESS` | Address of the metrics. Default `:9090`                                                 |
 
 `GET /healthz` answers 200 while the service accepts requests. It does not check the database, so a database failure does not restart every instance.
 
 The services delete transactions, tickets and matches after 30 days. The items of the players stay. Until then, sending the same id again is safe.
 
 Run several instances of matchmaking for availability: one forms the matches of each queue, and `SELECT * FROM queue_leases` shows which. A log with `was slow` means that a round took more than 3 seconds. Keep the clocks of the machines synchronized (NTP): with a difference, a group that was told `EXPIRED` can still get a match.
+
+### Metrics
+
+`GET /metrics` on port 9090 answers in the Prometheus format, without a token: keep this port inside your network. With Docker Compose, `docker compose port matchmaking 9090` shows its local address.
+
+| Metric                          | Shows                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------ |
+| `lexy_waiting_tickets`          | Groups in the line of each queue                                         |
+| `lexy_longest_wait_seconds`     | How long the oldest group in the line has waited                         |
+| `lexy_ticket_wait_seconds`      | How long groups waited until they got a match, with its server if any    |
+| `lexy_matches_total`            | Matches delivered                                                        |
+| `lexy_server_requests_total`    | Servers asked to each region, by result: `given`, `full` or `failed`     |
+| `lexy_requests_total`           | Calls by method and code                                                 |
+| `lexy_request_duration_seconds` | Duration of the calls. `GetTicket` includes the time it was told to wait |
+| `lexy_task_*`                   | Runs, failures and time of the background tasks                          |
+| `lexy_database_connections_*`   | Connections in use and the maximum                                       |
+
+Only the instance that forms the matches of a queue shows its line, the others show 0: use `max by (queue)`. [`examples/metrics/alerts.yaml`](examples/metrics/alerts.yaml) has alerts ready for Prometheus.
 
 ---
 

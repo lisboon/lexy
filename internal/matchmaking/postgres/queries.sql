@@ -119,10 +119,10 @@ WHERE id IN (
   LIMIT 100
   FOR UPDATE SKIP LOCKED
 )
-RETURNING id, fleet, formed_at, next_request_at::timestamptz AS claimed_until;
+RETURNING id, queue, fleet, formed_at, next_request_at::timestamptz AS claimed_until;
 
 -- name: ListTeams :many
-SELECT match_id::text AS match_id, team::smallint AS team, player_ids
+SELECT match_id::text AS match_id, team::smallint AS team, player_ids, created_at
 FROM tickets
 WHERE match_id = ANY (@match_ids::text[])
 ORDER BY team, created_at, id;

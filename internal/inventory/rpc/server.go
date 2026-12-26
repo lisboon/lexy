@@ -22,8 +22,8 @@ type server struct {
 	logger            *slog.Logger
 }
 
-func NewHandler(applyTransactions *application.ApplyTransactionsHandler, getInventory *application.GetInventoryHandler, logger *slog.Logger) http.Handler {
-	services := connect.NewServer()
+func NewHandler(applyTransactions *application.ApplyTransactionsHandler, getInventory *application.GetInventoryHandler, logger *slog.Logger, interceptors ...connect.ServerInterceptor) http.Handler {
+	services := connect.NewServer(interceptors...)
 	inventoryv1connect.RegisterInventoryServiceHandler(services, &server{applyTransactions: applyTransactions, getInventory: getInventory, logger: logger})
 
 	mux := http.NewServeMux()

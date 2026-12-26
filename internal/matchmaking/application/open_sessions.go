@@ -20,6 +20,8 @@ const (
 
 type PendingSession struct {
 	Session      session.Session
+	Queue        matchmaking.QueueName
+	Arrivals     []time.Time
 	FormedAt     time.Time
 	ClaimedUntil time.Time
 }

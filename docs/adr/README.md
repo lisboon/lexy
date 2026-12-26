@@ -27,6 +27,7 @@ One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is n
 | [0019](0019-only-who-waited-plays-far-away.md) | Only who waited plays far away | Accepted |
 | [0020](0020-ask-for-the-server-after-the-match.md) | Ask for the server after the match | Accepted |
 | [0021](0021-delete-records-after-30-days.md) | Delete records after 30 days | Accepted |
+| [0022](0022-expose-metrics-in-the-prometheus-format.md) | Expose metrics in the Prometheus format | Accepted |
 
 ## Template
 

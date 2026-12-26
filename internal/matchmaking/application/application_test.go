@@ -85,9 +85,9 @@ func (f *fakeTickets) ListFullRegions(_ context.Context, _ string, since time.Ti
 	return f.full, f.fullErr
 }
 
-func (f *fakeTickets) SaveMatches(_ context.Context, _ matchmaking.Queue, matches []matchmaking.Match, _ time.Time) (int, error) {
+func (f *fakeTickets) SaveMatches(_ context.Context, _ matchmaking.Queue, matches []matchmaking.Match, _ time.Time) ([]matchmaking.Match, error) {
 	f.saved = matches
-	return len(matches), f.saveErr
+	return matches, f.saveErr
 }
 
 func duel(t *testing.T) matchmaking.Queue {
