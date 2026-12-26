@@ -2,14 +2,15 @@
 
 ## Configuration
 
-| Variable               | Value                                                                                   |
-| ---------------------- | --------------------------------------------------------------------------------------- |
-| `LEXY_DATABASE_URL`    | PostgreSQL connection string. Required. `pool_max_conns` sets the size of the pool      |
-| `LEXY_SERVICE_TOKENS`  | Tokens accepted from game servers, separated by commas, 32 characters or more. Required |
-| `LEXY_QUEUE_FILES`     | Files of the matchmaking queues, separated by commas. Required by matchmaking           |
-| `LEXY_CLUSTER_FILE`    | File of the clusters with Agones. Required when a queue has a `fleet`                   |
-| `LEXY_ADDRESS`         | Address to listen on. Default `:8080`                                                   |
-| `LEXY_METRICS_ADDRESS` | Address of the metrics. Default `:9090`                                                 |
+| Variable                        | Value                                                                                              |
+| ------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `LEXY_DATABASE_URL`             | PostgreSQL connection string. Required. The service, the migrations and `pg_dump` use the same one |
+| `LEXY_DATABASE_MAX_CONNECTIONS` | Largest number of connections of each instance. Default: the number of CPUs, and at least 4        |
+| `LEXY_SERVICE_TOKENS`           | Tokens accepted from game servers, separated by commas, 32 characters or more. Required            |
+| `LEXY_QUEUE_FILES`              | Files of the matchmaking queues, separated by commas. Required by matchmaking                      |
+| `LEXY_CLUSTER_FILE`             | File of the clusters with Agones. Required when a queue has a `fleet`                              |
+| `LEXY_ADDRESS`                  | Address to listen on. Default `:8080`                                                              |
+| `LEXY_METRICS_ADDRESS`          | Address of the metrics. Default `:9090`                                                            |
 
 ## Good to Know
 
@@ -39,6 +40,23 @@
 Only the instance that forms the matches of a queue shows its line, the others show 0: use `max by (queue)`. A group whose match waits for a server is no longer in the line: watch `lexy_server_requests_total`. Calls without a valid token are only in the log.
 
 [`examples/metrics/alerts.yaml`](../examples/metrics/alerts.yaml) has alerts for a Prometheus that reads the metrics every 15 seconds. Remove `InventoryDown` or `MatchmakingDown` if you do not run that service.
+
+## Backup
+
+The `inventory` database has the items of the players. Copy it with the `pg_dump` of PostgreSQL 18, also while the service runs:
+
+```bash
+pg_dump --format=custom --file=inventory.dump "$LEXY_DATABASE_URL"
+```
+
+To restore, stop every instance of inventory, create an empty database with the same owner, and run this before you start them again:
+
+```bash
+pg_restore --exit-on-error --single-transaction --dbname="$LEXY_DATABASE_URL" inventory.dump
+```
+
+* What changed after the copy is lost. To lose less, use the point-in-time recovery of your PostgreSQL.
+* `matchmaking` needs no backup: with an empty database, the groups enter the queue again. Lexy no longer closes the servers of the matches that it lost.
 
 ## Docker Compose
 

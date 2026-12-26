@@ -21,6 +21,7 @@ func TestServiceRequiresAToken(t *testing.T) {
 		t.Setenv("LEXY_SERVICE_TOKENS", token)
 		t.Setenv("LEXY_ADDRESS", address)
 		t.Setenv("LEXY_METRICS_ADDRESS", metricsAddress)
+		t.Setenv("LEXY_DATABASE_MAX_CONNECTIONS", "7")
 		ctx, stop := context.WithCancel(t.Context())
 		defer stop()
 		stopped := make(chan error, 1)
@@ -37,7 +38,7 @@ func TestServiceRequiresAToken(t *testing.T) {
 		httpservertest.AssertMetrics(t, metricsAddress,
 			`lexy_requests_total{method="GetInventory",code="ok"} 1`,
 			`lexy_task_runs_total{task="delete old transactions"}`,
-			`lexy_database_connections_max `,
+			"lexy_database_connections_max 7\n",
 		)
 
 		stop()

@@ -66,7 +66,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if databaseURL == "" {
 		return errors.New("LEXY_DATABASE_URL is required")
 	}
-	pool, err := postgres.Open(ctx, databaseURL)
+	pool, err := postgres.Open(ctx, databaseURL, os.Getenv("LEXY_DATABASE_MAX_CONNECTIONS"))
 	if err != nil {
 		return fmt.Errorf("open the database: %w", err)
 	}
