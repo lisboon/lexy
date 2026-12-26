@@ -212,13 +212,17 @@ func TestServerOfAnUndoneMatchIsClosed(t *testing.T) {
 		t.Fatalf("running = %d, want the server that nobody knows", len(fleet.running))
 	}
 
-	service.now = service.now.Add(10 * time.Second)
-	if err := service.close(t.Context(), fleet); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-
-	if len(fleet.running) != 0 {
-		t.Fatalf("running = %d, want 0", len(fleet.running))
+	for _, step := range []struct {
+		wait time.Duration
+		left int
+	}{{59 * time.Second, 1}, {time.Second, 0}} {
+		service.now = service.now.Add(step.wait)
+		if err := service.close(t.Context(), fleet); err != nil {
+			t.Fatalf("close: %v", err)
+		}
+		if matches := count(t, "SELECT count(*) FROM matches"); len(fleet.running) != step.left || matches != step.left {
+			t.Fatalf("running = %d, matches = %d, want %d of each", len(fleet.running), matches, step.left)
+		}
 	}
 }
 
@@ -238,11 +242,11 @@ func TestAnInstanceThatLostItsClaimChangesNothing(t *testing.T) {
 	}
 	slow, current := claim(), claim()
 
-	if err := service.repository.UndoMatch(t.Context(), slow, service.now, service.now); err != nil {
-		t.Fatalf("UndoMatch: %v", err)
+	if err := service.repository.UndoMatch(t.Context(), slow, service.now, service.now); err == nil {
+		t.Fatal("UndoMatch accepted a lost claim")
 	}
-	if err := service.repository.SaveServer(t.Context(), slow, session.Server{Name: "slow"}); err != nil {
-		t.Fatalf("SaveServer: %v", err)
+	if err := service.repository.SaveServer(t.Context(), slow, session.Server{Name: "slow"}); err == nil {
+		t.Fatal("SaveServer accepted a lost claim")
 	}
 	service.assertStatus(t, "1", matchmaking.StatusWaiting)
 	if err := service.repository.SaveServer(t.Context(), current, session.Server{Name: "current", Address: "10.0.0.2", Port: 1}); err != nil {
@@ -291,6 +295,29 @@ func TestSessionsOfAnotherRegionAreLeftAlone(t *testing.T) {
 	overdue, err := service.repository.ClaimOverdueSessions(t.Context(), "us-east", later, later)
 	if err != nil || len(overdue) != 0 {
 		t.Errorf("overdue = %v, err = %v, want none while the match waits for a server", overdue, err)
+	}
+	if err := service.open(t.Context(), newFleet(1)); err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	overdue, err = service.repository.ClaimOverdueSessions(t.Context(), "sa-east", later, later)
+	if err != nil || len(overdue) != 0 {
+		t.Errorf("overdue = %v, err = %v, want none in another region", overdue, err)
+	}
+}
+
+func TestPlayersOfAForgottenMatchGoBackToTheQueue(t *testing.T) {
+	service := newServiceWithFleet(t)
+	service.mustCreate(t, "1", "a", "b")
+	service.mustCreate(t, "2", "c", "d")
+	service.mustForm(t, 1)
+	service.now = service.now.Add(59 * time.Second)
+	service.mustForm(t, 0)
+
+	service.now = service.now.Add(time.Second)
+
+	service.mustForm(t, 1)
+	if got := count(t, "SELECT count(*) FROM matches WHERE next_request_at IS NOT NULL"); got != 1 {
+		t.Fatalf("%d matches wait for a server, want only the new one", got)
 	}
 }
 
