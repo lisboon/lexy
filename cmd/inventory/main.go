@@ -16,11 +16,16 @@ import (
 	"github.com/lisboon/lexy/internal/inventory/application"
 	inventorypostgres "github.com/lisboon/lexy/internal/inventory/postgres"
 	"github.com/lisboon/lexy/internal/inventory/rpc"
+	"github.com/lisboon/lexy/internal/platform/background"
 	"github.com/lisboon/lexy/internal/platform/httpserver"
 	"github.com/lisboon/lexy/internal/platform/postgres"
+	"github.com/lisboon/lexy/internal/platform/retention"
 )
 
-const writeTimeout = 20 * time.Second
+const (
+	writeTimeout  = 20 * time.Second
+	cleanInterval = time.Minute
+)
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -49,6 +54,8 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	defer pool.Close()
 
 	repository := inventorypostgres.NewRepository(pool)
+	go background.Repeat(ctx, logger, "delete old transactions", cleanInterval, retention.Clean(repository.DeleteTransactions, time.Now))
+
 	handler := rpc.NewHandler(
 		application.NewApplyTransactionsHandler(repository),
 		application.NewGetInventoryHandler(repository),

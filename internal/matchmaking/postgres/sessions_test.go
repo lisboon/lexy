@@ -371,3 +371,42 @@ func TestFullRegionsBelongToAFleet(t *testing.T) {
 		}
 	}
 }
+
+func TestOldMatchesAreDeletedWithTheirTickets(t *testing.T) {
+	service, fleet := newServiceWithFleet(t), newFleet(1)
+	service.mustCreate(t, "1", "a", "b")
+	service.mustCreate(t, "2", "c", "d")
+	service.mustForm(t, 1)
+	remove := func(before time.Time) int64 {
+		t.Helper()
+		deleted, err := service.repository.DeleteMatches(t.Context(), before, 10)
+		if err != nil {
+			t.Fatalf("DeleteMatches: %v", err)
+		}
+		return deleted
+	}
+	formed := service.now
+	if deleted := remove(formed); deleted != 0 {
+		t.Fatal("a match that waits for a server was deleted")
+	}
+	if err := service.open(t.Context(), fleet); err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if deleted := remove(formed); deleted != 0 {
+		t.Fatal("a match with an open server was deleted")
+	}
+	if deleted, err := service.repository.DeleteUnmatchedTickets(t.Context(), formed.Add(time.Hour), 10); deleted != 0 || err != nil {
+		t.Fatalf("deleted = %d, err = %v, want the tickets to stay with their match", deleted, err)
+	}
+	service.now = service.now.Add(time.Hour)
+	if err := service.close(t.Context(), fleet); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+
+	if recent, old := remove(formed.Add(-time.Microsecond)), remove(formed); recent != 0 || old != 1 {
+		t.Fatalf("deleted = %d before its time and %d after, want 0 and 1", recent, old)
+	}
+	if tickets := count(t, "SELECT count(*) FROM tickets"); tickets != 0 {
+		t.Fatalf("%d tickets left, want 0", tickets)
+	}
+}

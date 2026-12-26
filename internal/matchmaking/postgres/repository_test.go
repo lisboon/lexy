@@ -504,3 +504,26 @@ func TestMatchesStayWholeWhenConnectionsDie(t *testing.T) {
 		t.Errorf("waiting players = %d, want %d", got, 2*(wanted%2))
 	}
 }
+
+func TestOldTicketsAreDeleted(t *testing.T) {
+	service := newService(t)
+	service.mustCreate(t, "expired", "a", "b")
+	service.mustCreate(t, "cancelled", "c")
+	if err := service.cancel(t.Context(), "cancelled"); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	expired := service.now.Add(time.Minute)
+	service.now = expired.Add(time.Microsecond)
+	service.mustCreate(t, "waiting", "d")
+
+	for _, want := range []int64{1, 1, 0} {
+		if deleted, err := service.repository.DeleteUnmatchedTickets(t.Context(), expired, 1); deleted != want || err != nil {
+			t.Fatalf("deleted = %d, err = %v, want %d", deleted, err, want)
+		}
+	}
+
+	service.assertStatus(t, "waiting", matchmaking.StatusWaiting)
+	if players := count(t, "SELECT count(*) FROM waiting_players"); players != 1 {
+		t.Fatalf("%d players wait, want only the one of the new ticket", players)
+	}
+}

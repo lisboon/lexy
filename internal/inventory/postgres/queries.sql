@@ -46,3 +46,16 @@ SET quantity = excluded.quantity;
 -- name: DeleteStacks :exec
 DELETE FROM stacks
 WHERE (player_id, item_id) IN (SELECT unnest(@player_ids::text[]), unnest(@item_ids::text[]));
+
+-- name: DeleteTransactions :execrows
+WITH old AS (
+  SELECT transactions.id
+  FROM transactions
+  WHERE transactions.created_at <= @before
+  ORDER BY transactions.created_at
+  LIMIT @max_transactions
+  FOR UPDATE SKIP LOCKED
+)
+DELETE FROM transactions
+USING old
+WHERE transactions.id = old.id;

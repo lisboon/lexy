@@ -16,8 +16,10 @@ import (
 	"github.com/lisboon/lexy/internal/matchmaking/application"
 	matchmakingpostgres "github.com/lisboon/lexy/internal/matchmaking/postgres"
 	"github.com/lisboon/lexy/internal/matchmaking/rpc"
+	"github.com/lisboon/lexy/internal/platform/background"
 	"github.com/lisboon/lexy/internal/platform/httpserver"
 	"github.com/lisboon/lexy/internal/platform/postgres"
+	"github.com/lisboon/lexy/internal/platform/retention"
 )
 
 const (
@@ -26,8 +28,7 @@ const (
 	checkInterval = 250 * time.Millisecond
 	openInterval  = 500 * time.Millisecond
 	closeInterval = 5 * time.Second
-	failureDelay  = time.Second
-	slowTask      = 3 * time.Second
+	cleanInterval = time.Minute
 )
 
 func main() {
@@ -67,9 +68,9 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	repository := matchmakingpostgres.NewRepository(pool)
 	watcher := application.NewTicketWatcher(repository, time.Now)
 	formMatches := application.NewFormMatchesHandler(repository, time.Now)
-	go repeat(ctx, logger, "check followed tickets", checkInterval, watcher.Check)
+	go background.Repeat(ctx, logger, "check followed tickets", checkInterval, watcher.Check)
 	for name, queue := range queues {
-		go repeat(ctx, logger, "form matches of "+string(name), formInterval, func(ctx context.Context) error {
+		go background.Repeat(ctx, logger, "form matches of "+string(name), formInterval, func(ctx context.Context) error {
 			_, err := formMatches.Handle(ctx, queue)
 			return err
 		})
@@ -78,13 +79,16 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	for region, cluster := range clusters {
 		openSessions := application.NewOpenSessionsHandler(repository, cluster, time.Now)
 		closeSessions := application.NewCloseSessionsHandler(repository, cluster, time.Now)
-		go repeat(ctx, logger, fmt.Sprintf("open sessions in region %q", region), openInterval, func(ctx context.Context) error {
+		go background.Repeat(ctx, logger, fmt.Sprintf("open sessions in region %q", region), openInterval, func(ctx context.Context) error {
 			return openSessions.Handle(ctx, region)
 		})
-		go repeat(ctx, logger, fmt.Sprintf("close sessions in region %q", region), closeInterval, func(ctx context.Context) error {
+		go background.Repeat(ctx, logger, fmt.Sprintf("close sessions in region %q", region), closeInterval, func(ctx context.Context) error {
 			return closeSessions.Handle(ctx, region)
 		})
 	}
+
+	go background.Repeat(ctx, logger, "delete old matches", cleanInterval, retention.Clean(repository.DeleteMatches, time.Now))
+	go background.Repeat(ctx, logger, "delete old tickets", cleanInterval, retention.Clean(repository.DeleteUnmatchedTickets, time.Now))
 
 	handler := rpc.NewHandler(
 		application.NewCreateTicketHandler(queues, repository, time.Now),
@@ -95,22 +99,4 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	server := httpserver.New(cmp.Or(os.Getenv("LEXY_ADDRESS"), ":8080"), writeTimeout, tokens.Require(logger, handler))
 	server.RegisterOnShutdown(watcher.Stop)
 	return httpserver.Serve(ctx, logger, server)
-}
-
-func repeat(ctx context.Context, logger *slog.Logger, name string, interval time.Duration, task func(context.Context) error) {
-	for {
-		delay, started := interval, time.Now()
-		if err := task(ctx); err != nil && ctx.Err() == nil {
-			logger.Error(name+" failed", "error", err)
-			delay = max(delay, failureDelay)
-		}
-		if took := time.Since(started); took > slowTask {
-			logger.Warn(name+" was slow", "duration_ms", took.Milliseconds())
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(delay):
-		}
-	}
 }
