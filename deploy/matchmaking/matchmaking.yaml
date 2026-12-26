@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lexy-matchmaking
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: lexy-matchmaking}
+  template:
+    metadata:
+      labels: {app: lexy-matchmaking}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+    spec:
+      serviceAccountName: lexy-matchmaking
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: migrate
+          image: ghcr.io/lisboon/lexy-migrations:v0.1.0
+          args: [migrate, apply, "--dir=file:///matchmaking", "--url=$(LEXY_DATABASE_URL)"]
+          envFrom:
+            - secretRef: {name: lexy-matchmaking}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      containers:
+        - name: matchmaking
+          image: ghcr.io/lisboon/lexy-matchmaking:v0.1.0
+          envFrom:
+            - secretRef: {name: lexy-matchmaking}
+          env:
+            - name: LEXY_QUEUE_FILES
+              valueFrom:
+                configMapKeyRef: {name: lexy-queues, key: LEXY_QUEUE_FILES}
+            - name: LEXY_CLUSTER_FILE
+              valueFrom:
+                configMapKeyRef: {name: lexy-queues, key: LEXY_CLUSTER_FILE, optional: true}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: metrics, containerPort: 9090}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+          lifecycle:
+            preStop:
+              sleep: {seconds: 5}
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: queues, mountPath: /queues, readOnly: true}
+      volumes:
+        - name: queues
+          configMap: {name: lexy-queues}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lexy-matchmaking
+spec:
+  selector: {app: lexy-matchmaking}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: lexy-matchmaking
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: lexy-matchmaking}

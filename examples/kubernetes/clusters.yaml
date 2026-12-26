@@ -1,0 +1,5 @@
+clusters:
+  - server: https://kubernetes.default.svc
+    namespace: default
+    tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+    caFile: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt

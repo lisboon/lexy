@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lexy-postgres
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: lexy-postgres}
+  template:
+    metadata:
+      labels: {app: lexy-postgres}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          env:
+            - {name: POSTGRES_USER, value: lexy}
+            - {name: POSTGRES_PASSWORD, value: lexy}
+            - {name: POSTGRES_DB, value: inventory}
+          readinessProbe:
+            exec:
+              command: [pg_isready, --host=127.0.0.1, --username=lexy, --dbname=matchmaking]
+          volumeMounts:
+            - {name: databases, mountPath: /docker-entrypoint-initdb.d}
+            - {name: data, mountPath: /var/lib/postgresql}
+      volumes:
+        - name: databases
+          configMap: {name: lexy-postgres}
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lexy-postgres
+spec:
+  selector: {app: lexy-postgres}
+  ports:
+    - port: 5432

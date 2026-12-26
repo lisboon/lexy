@@ -1,5 +1,0 @@
-clusters:
-  - server: https://lexy-control-plane:6443
-    namespace: default
-    tokenFile: /cluster/token
-    caFile: /cluster/ca.crt
