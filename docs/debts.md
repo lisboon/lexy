@@ -12,8 +12,10 @@ What is missing or incomplete, and when to come back to it. Remove a line in the
 | Nobody can join a match that already started, and there are no private rooms | A player who leaves is not replaced | First game that needs it. `internal/session` may become a service |
 | Only the first port of a server is returned | Games with a second port, such as voice, cannot use it | First game that needs it |
 | One cluster per region | A region stops when its cluster stops, until its players accept another one | Several clusters in production |
-| A cluster removed from the file is forgotten | Its servers are not closed at `maxDuration` | Before the first production use |
+| A cluster removed from the file is forgotten | Its servers are not closed at `maxDuration`, and the matches that waited for one keep their record | Before the first production use |
 | The players of a match are an annotation of the server, up to 256 KiB | A match with thousands of players would get no server | First game above 1,000 players |
+| The certificate of a cluster is read only when Lexy starts | A new certificate needs a restart | First cluster in the cloud |
+| The token in the example never expires | A stolen token works until somebody replaces it | Before the first production use |
 | Tested only with local clusters | The time between distant regions is unknown | First cluster in the cloud |
 
 ## Matchmaking
@@ -35,6 +37,7 @@ What is missing or incomplete, and when to come back to it. Remove a line in the
 | Old tickets, matches and transactions are never deleted | The databases only grow | Before the first production use |
 | No metrics | Problems are only seen in the logs | Before the first production use |
 | No manifests to run Lexy itself on Kubernetes, and no published images | Each studio writes its own | First release |
+| No instructions to back up and restore the databases | Each studio writes its own | First release |
 | No load test on real servers | Limits are known only on one laptop | Before the first production use |
 | Instances depend on synchronized clocks (NTP) | A group that was told `EXPIRED` can get a match | If a studio cannot guarantee it |
 | One PostgreSQL run stalled for seconds in a benchmark | Cause unknown, not seen again in 13 runs | Load test |

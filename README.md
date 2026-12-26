@@ -236,7 +236,7 @@ The game measures the latency to each region, in milliseconds, and the ticket ca
 * Regions that the queue does not have are ignored. A ticket without any region of the queue is refused.
 * Start with few regions: each one divides the players.
 * To add the first regions, stop every instance before you start one with the new file. An instance with the old file forms matches at any distance and without a `region`.
-* When a region is removed, or the first ones are added, the groups that wait without another region stay until their tickets expire.
+* When a region is removed, or the first ones are added, the groups that wait without another region stay until their tickets expire. A match that waited for a server there returns its players to the queue after 1 minute.
 
 ---
 
@@ -291,7 +291,7 @@ clusters:
     caFile: /cluster/sa-east/ca.crt
 ```
 
-[`access.yaml`](examples/agones/access.yaml) has the only permissions that Lexy needs: to ask for a server and to delete one.
+[`access.yaml`](examples/agones/access.yaml) has the only permissions that Lexy needs: to ask for a server and to delete the servers of a match.
 
 ### What the Game Server Does
 
@@ -301,13 +301,14 @@ clusters:
 | It gets a match | Read the annotation `lexy.dev/players`, with the players of each team: `[["player-1"],["player-2"]]` |
 | The match ends, or nobody joins | Call `Shutdown` |
 
-Lexy closes a server that is still open at `maxDuration`, so set it above the longest match.
+Lexy closes a server that is still open at `maxDuration`, so set it above the longest match. The time counts from when the match is formed.
 
 ### When Something Fails
 
-* Without a free server, the players go back to the queue with their place, and the region receives no match for 5 seconds. The log says `no game server is free`: raise the replicas of the fleet.
+* Without a free server, the players go back to the queue with their place, and the servers that open go to the matches that wait longest. The log says `no game server is free` and the name of the fleet: raise its replicas, or correct the name.
 * When a cluster does not answer, Lexy asks again for up to 15 seconds, then the players go back to the queue.
 * To add the first fleet to a queue, stop every instance before you start one with the new file. An instance with the old file forms matches without a server.
+* Only Lexy can take servers from the fleet of a queue. If another program does, and the game calls `Ready` again instead of `Shutdown`, Lexy can close a server in use.
 * Before you remove a cluster from the file, remove its region from the queues and wait for its matches to end.
 
 ---
