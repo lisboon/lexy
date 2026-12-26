@@ -14,8 +14,8 @@ Next to your queue files, write a `kustomization.yaml` and run `kubectl apply -k
 
 ```yaml
 resources:
-  - https://github.com/lisboon/lexy//deploy/inventory?ref=v0.1.0
-  - https://github.com/lisboon/lexy//deploy/matchmaking?ref=v0.1.0
+  - https://github.com/lisboon/lexy//deploy/inventory?ref=v0.1.1
+  - https://github.com/lisboon/lexy//deploy/matchmaking?ref=v0.1.1
 configMapGenerator:
   - name: lexy-queues
     files: [duel.yaml, clusters.yaml]

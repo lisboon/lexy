@@ -20,7 +20,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       initContainers:
         - name: migrate
-          image: ghcr.io/lisboon/lexy-migrations:v0.1.0
+          image: ghcr.io/lisboon/lexy-migrations:v0.1.1
           args: [migrate, apply, "--dir=file:///matchmaking", "--url=$(LEXY_DATABASE_URL)"]
           envFrom:
             - secretRef: {name: lexy-matchmaking}
@@ -33,7 +33,7 @@ spec:
             capabilities: {drop: [ALL]}
       containers:
         - name: matchmaking
-          image: ghcr.io/lisboon/lexy-matchmaking:v0.1.0
+          image: ghcr.io/lisboon/lexy-matchmaking:v0.1.1
           envFrom:
             - secretRef: {name: lexy-matchmaking}
           env:
