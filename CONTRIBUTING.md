@@ -48,6 +48,7 @@ docs: add adr for the event bus
 
 - Short, direct and objective: every sentence carries a fact, a reason or an instruction.
 - Lists and tables over paragraphs. No introductions, restatements or filler.
+- The README says what Lexy is and how to start it, in under 500 words. Everything else goes in a guide in `docs`.
 - ADRs follow [MADR 4](https://adr.github.io/madr/) and fit on one page.
 
 ## Code
