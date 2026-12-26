@@ -95,7 +95,7 @@ WHERE id IN (
   LIMIT 100
   FOR UPDATE SKIP LOCKED
 )
-RETURNING id, fleet, formed_at, next_request_at::timestamptz AS claimed_until
+RETURNING id, queue, fleet, formed_at, next_request_at::timestamptz AS claimed_until
 `
 
 type ClaimPendingSessionsParams struct {
@@ -106,6 +106,7 @@ type ClaimPendingSessionsParams struct {
 
 type ClaimPendingSessionsRow struct {
 	ID           string
+	Queue        string
 	Fleet        string
 	FormedAt     time.Time
 	ClaimedUntil time.Time
@@ -122,6 +123,7 @@ func (q *Queries) ClaimPendingSessions(ctx context.Context, arg ClaimPendingSess
 		var i ClaimPendingSessionsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Queue,
 			&i.Fleet,
 			&i.FormedAt,
 			&i.ClaimedUntil,
@@ -463,7 +465,7 @@ func (q *Queries) ListSettledTickets(ctx context.Context, arg ListSettledTickets
 }
 
 const listTeams = `-- name: ListTeams :many
-SELECT match_id::text AS match_id, team::smallint AS team, player_ids
+SELECT match_id::text AS match_id, team::smallint AS team, player_ids, created_at
 FROM tickets
 WHERE match_id = ANY ($1::text[])
 ORDER BY team, created_at, id
@@ -473,6 +475,7 @@ type ListTeamsRow struct {
 	MatchID   string
 	Team      int16
 	PlayerIds []string
+	CreatedAt time.Time
 }
 
 func (q *Queries) ListTeams(ctx context.Context, matchIds []string) ([]ListTeamsRow, error) {
@@ -484,7 +487,12 @@ func (q *Queries) ListTeams(ctx context.Context, matchIds []string) ([]ListTeams
 	var items []ListTeamsRow
 	for rows.Next() {
 		var i ListTeamsRow
-		if err := rows.Scan(&i.MatchID, &i.Team, &i.PlayerIds); err != nil {
+		if err := rows.Scan(
+			&i.MatchID,
+			&i.Team,
+			&i.PlayerIds,
+			&i.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

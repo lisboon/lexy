@@ -20,7 +20,7 @@ type WaitingTickets interface {
 	ReleaseForgottenMatches(ctx context.Context, queue matchmaking.QueueName, askedBefore, now time.Time) error
 	ListWaitingTickets(ctx context.Context, queue matchmaking.QueueName, now time.Time) ([]*matchmaking.Ticket, error)
 	ListFullRegions(ctx context.Context, fleet string, now time.Time) ([]matchmaking.Region, error)
-	SaveMatches(ctx context.Context, queue matchmaking.Queue, matches []matchmaking.Match, now time.Time) (int, error)
+	SaveMatches(ctx context.Context, queue matchmaking.Queue, matches []matchmaking.Match, now time.Time) ([]matchmaking.Match, error)
 }
 
 type round struct {
@@ -54,7 +54,7 @@ func (h *FormMatchesHandler) Handle(ctx context.Context, queue matchmaking.Queue
 	if err != nil {
 		return 0, fmt.Errorf("save matches: %w", err)
 	}
-	return saved, nil
+	return len(saved), nil
 }
 
 func (h *FormMatchesHandler) startRound(ctx context.Context, queue matchmaking.Queue) (round, error) {

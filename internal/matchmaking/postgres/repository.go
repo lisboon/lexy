@@ -132,8 +132,8 @@ func (r *Repository) ListWaitingTickets(ctx context.Context, queue matchmaking.Q
 	return tickets, nil
 }
 
-func (r *Repository) SaveMatches(ctx context.Context, queue matchmaking.Queue, matches []matchmaking.Match, now time.Time) (int, error) {
-	saved := 0
+func (r *Repository) SaveMatches(ctx context.Context, queue matchmaking.Queue, matches []matchmaking.Match, now time.Time) ([]matchmaking.Match, error) {
+	var saved []matchmaking.Match
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
 
@@ -141,14 +141,16 @@ func (r *Repository) SaveMatches(ctx context.Context, queue matchmaking.Queue, m
 		if err != nil {
 			return fmt.Errorf("lock waiting players: %w", err)
 		}
-		complete := completeMatches(matches, waiting)
-		if len(complete) == 0 {
+		saved = completeMatches(matches, waiting)
+		if len(saved) == 0 {
 			return nil
 		}
-		saved = len(complete)
-		return insertMatches(ctx, queries, queue, complete, now)
+		return insertMatches(ctx, queries, queue, saved, now)
 	})
-	return saved, err
+	if err != nil {
+		return nil, err
+	}
+	return saved, nil
 }
 
 func (r *Repository) DeleteMatches(ctx context.Context, before time.Time, limit int32) (int64, error) {
