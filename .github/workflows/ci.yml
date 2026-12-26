@@ -55,6 +55,15 @@ jobs:
           sqlc-version: 1.31.1
       - run: sqlc diff
 
+  alerts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker run --rm --volume "$PWD/examples/metrics:/alerts:ro" --workdir /alerts --entrypoint promtool prom/prometheus:v3.17.0 test rules alerts_test.yaml
+
   contracts:
     runs-on: ubuntu-latest
     timeout-minutes: 10
