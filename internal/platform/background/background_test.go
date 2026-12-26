@@ -55,3 +55,20 @@ func TestTasksAreLoggedAndCounted(t *testing.T) {
 		})
 	}
 }
+
+func TestAFailedTaskWaitsASecond(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, stop := context.WithTimeout(t.Context(), 2500*time.Millisecond)
+		defer stop()
+		runs := 0
+
+		background.NewTasks(slog.New(slog.DiscardHandler), metrics.NewSet()).Repeat(ctx, "form matches", time.Millisecond, func(context.Context) error {
+			runs++
+			return errors.New("database")
+		})
+
+		if runs != 3 {
+			t.Fatalf("%d runs in 2.5 seconds, want 3", runs)
+		}
+	})
+}

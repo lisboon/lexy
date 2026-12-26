@@ -79,7 +79,7 @@ func (f *fakeTickets) ReleaseForgottenMatches(context.Context, matchmaking.Queue
 }
 
 func (f *fakeTickets) ListFullRegions(_ context.Context, _ string, since time.Time) ([]matchmaking.Region, error) {
-	if since.Before(start) {
+	if since.Equal(start.Add(-10 * time.Second)) {
 		return f.scarce, f.fullErr
 	}
 	return f.full, f.fullErr

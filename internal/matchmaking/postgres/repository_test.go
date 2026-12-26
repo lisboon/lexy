@@ -527,3 +527,17 @@ func TestOldTicketsAreDeleted(t *testing.T) {
 		t.Fatalf("%d players wait, want only the one of the new ticket", players)
 	}
 }
+
+func lock(t *testing.T, query string) (unlock func()) {
+	t.Helper()
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
+	}
+	unlock = func() { _ = tx.Rollback(context.Background()) }
+	t.Cleanup(unlock)
+	if _, err := tx.Exec(t.Context(), query); err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+	return unlock
+}

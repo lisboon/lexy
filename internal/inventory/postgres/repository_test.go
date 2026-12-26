@@ -362,11 +362,19 @@ func testConcurrentBatchesWithTheSameTransactionIDs(t *testing.T) {
 
 func TestOldTransactionsAreDeletedAndTheItemsStay(t *testing.T) {
 	handler, repository := newHandler(t), postgres.NewRepository(pool)
-	handle(t, handler, gold("old", "a", 10), gold("new", "a", 5))
+	handle(t, handler, gold("old", "a", 10), gold("older", "a", 5), gold("oldest", "a", 5), gold("new", "a", 5))
 	before := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := pool.Exec(t.Context(), "UPDATE transactions SET created_at = $1 WHERE id = 'old'", before); err != nil {
+	if _, err := pool.Exec(t.Context(), "UPDATE transactions SET created_at = $1 WHERE id <> 'new'", before); err != nil {
 		t.Fatalf("age the transaction: %v", err)
 	}
+
+	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	unlock := lock(t, "SELECT 1 FROM transactions WHERE id = 'old' FOR UPDATE")
+	if deleted, err := repository.DeleteTransactions(ctx, before, 10); deleted != 2 || err != nil {
+		t.Fatalf("deleted = %d, err = %v, want the two that are not locked", deleted, err)
+	}
+	unlock()
 
 	for _, want := range []int64{1, 0} {
 		if deleted, err := repository.DeleteTransactions(t.Context(), before, 10); deleted != want || err != nil {
@@ -375,7 +383,21 @@ func TestOldTransactionsAreDeletedAndTheItemsStay(t *testing.T) {
 	}
 
 	stacks, err := repository.ListStacks(t.Context(), "a", "", 10)
-	if want := []inventory.Stack{{ItemID: "gold", Quantity: 15}}; !slices.Equal(stacks, want) || err != nil {
+	if want := []inventory.Stack{{ItemID: "gold", Quantity: 25}}; !slices.Equal(stacks, want) || err != nil {
 		t.Fatalf("stacks = %v, err = %v, want %v", stacks, err, want)
 	}
+}
+
+func lock(t *testing.T, query string) (unlock func()) {
+	t.Helper()
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
+	}
+	unlock = func() { _ = tx.Rollback(context.Background()) }
+	t.Cleanup(unlock)
+	if _, err := tx.Exec(t.Context(), query); err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+	return unlock
 }

@@ -376,13 +376,17 @@ func TestFullRegionsBelongToAFleet(t *testing.T) {
 }
 
 func TestOldMatchesAreDeletedWithTheirTickets(t *testing.T) {
-	service, fleet := newServiceWithFleet(t), newFleet(1)
+	service, fleet := newServiceWithFleet(t), newFleet(2)
 	service.mustCreate(t, "1", "a", "b")
 	service.mustCreate(t, "2", "c", "d")
-	service.mustForm(t, 1)
+	service.mustCreate(t, "3", "e", "f")
+	service.mustCreate(t, "4", "g", "h")
+	service.mustForm(t, 2)
 	remove := func(before time.Time) int64 {
 		t.Helper()
-		deleted, err := service.repository.DeleteMatches(t.Context(), before, 10)
+		ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+		defer stop()
+		deleted, err := service.repository.DeleteMatches(ctx, before, 1)
 		if err != nil {
 			t.Fatalf("DeleteMatches: %v", err)
 		}
@@ -406,8 +410,16 @@ func TestOldMatchesAreDeletedWithTheirTickets(t *testing.T) {
 		t.Fatalf("close: %v", err)
 	}
 
-	if recent, old := remove(formed.Add(-time.Microsecond)), remove(formed); recent != 0 || old != 1 {
-		t.Fatalf("deleted = %d before its time and %d after, want 0 and 1", recent, old)
+	if deleted := remove(formed.Add(-time.Microsecond)); deleted != 0 {
+		t.Fatal("a match was deleted before its time")
+	}
+	unlock := lock(t, "SELECT 1 FROM matches FOR UPDATE")
+	if deleted := remove(formed); deleted != 0 {
+		t.Fatal("a locked match was deleted")
+	}
+	unlock()
+	if first, second := remove(formed), remove(formed); first != 1 || second != 1 {
+		t.Fatalf("deleted = %d and %d, want one match in each batch", first, second)
 	}
 	if tickets := count(t, "SELECT count(*) FROM tickets"); tickets != 0 {
 		t.Fatalf("%d tickets left, want 0", tickets)

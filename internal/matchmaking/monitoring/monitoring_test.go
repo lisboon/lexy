@@ -88,18 +88,19 @@ func TestTheInstanceWithTheLeaseShowsTheLine(t *testing.T) {
 	}
 	assertMetrics(t, set, `lexy_waiting_tickets{queue="duel"} 2`, `lexy_longest_wait_seconds{queue="duel"} 8`)
 
-	storage.leased, storage.err = false, errDatabase
-	if _, err := watched.LeaseQueue(t.Context(), "duel"); !errors.Is(err, errDatabase) {
-		t.Fatalf("err = %v, want %v", err, errDatabase)
-	}
-	assertMetrics(t, set, `lexy_waiting_tickets{queue="duel"} 2`)
+	for _, want := range []error{nil, errDatabase} {
+		storage.leased, storage.err = true, nil
+		if _, err := watched.ListWaitingTickets(t.Context(), "duel", now()); err != nil {
+			t.Fatalf("ListWaitingTickets: %v", err)
+		}
 
-	storage.err = nil
-	if leased, err := watched.LeaseQueue(t.Context(), "duel"); leased || err != nil {
-		t.Fatalf("leased = %v, err = %v, want false", leased, err)
-	}
+		storage.leased, storage.err = false, want
+		if leased, err := watched.LeaseQueue(t.Context(), "duel"); leased || !errors.Is(err, want) {
+			t.Fatalf("leased = %v, err = %v, want false and %v", leased, err, want)
+		}
 
-	assertMetrics(t, set, `lexy_waiting_tickets{queue="duel"} 0`, `lexy_longest_wait_seconds{queue="duel"} 0`)
+		assertMetrics(t, set, `lexy_waiting_tickets{queue="duel"} 0`, `lexy_longest_wait_seconds{queue="duel"} 0`)
+	}
 }
 
 func TestAMatchIsCountedOnceWhenItIsReady(t *testing.T) {
@@ -151,6 +152,19 @@ func assertMatches(t *testing.T, set *metrics.Set, matches string) {
 	default:
 		assertMetrics(t, set, `lexy_matches_total{queue="duel"} `+matches)
 	}
+}
+
+func TestTheLifetimeOfTheTicketsIsShown(t *testing.T) {
+	size := matchmaking.Range{Min: 1, Max: 2}
+	queue, err := matchmaking.NewQueue(matchmaking.Rules{Name: "duel", Teams: size, TeamSize: size, TicketLifetime: time.Minute})
+	if err != nil {
+		t.Fatalf("NewQueue: %v", err)
+	}
+	set := metrics.NewSet()
+
+	monitoring.ShowLifetime(set, queue)
+
+	assertMetrics(t, set, `lexy_ticket_lifetime_seconds{queue="duel"} 60`)
 }
 
 func TestServerRequestsAreCountedByResult(t *testing.T) {

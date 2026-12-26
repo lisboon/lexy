@@ -36,7 +36,7 @@ func TestCleanDeletesInBatchesUntilNothingOldIsLeft(t *testing.T) {
 				return deleted, test.err
 			}
 
-			err := retention.Clean(remove, func() time.Time { return today })(t.Context())
+			err := retention.Clean(remove, 1000, func() time.Time { return today })(t.Context())
 
 			if !errors.Is(err, test.err) || !slices.Equal(batches, test.batches) {
 				t.Fatalf("batches = %v, err = %v, want %v and %v", batches, err, test.batches, test.err)
