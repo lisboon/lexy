@@ -32,7 +32,7 @@ func WatchStorage(storage Storage, set *metrics.Set, now func() time.Time) Stora
 
 func (s *watchedStorage) LeaseQueue(ctx context.Context, queue matchmaking.QueueName) (bool, error) {
 	leased, err := s.Storage.LeaseQueue(ctx, queue)
-	if err == nil && !leased {
+	if !leased {
 		s.showLine(queue, 0, 0)
 	}
 	return leased, err
