@@ -89,6 +89,10 @@ func (s *watchedStorage) countMatch(queue matchmaking.QueueName, arrivals []time
 	}
 }
 
+func ShowLifetime(set *metrics.Set, queue matchmaking.Queue) {
+	set.GetOrCreateGauge(fmt.Sprintf("lexy_ticket_lifetime_seconds{queue=%q}", queue.Name()), nil).Set(queue.TicketLifetime().Seconds())
+}
+
 type watchedOpener struct {
 	application.SessionOpener
 	set    *metrics.Set

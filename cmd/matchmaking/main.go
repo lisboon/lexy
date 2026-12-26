@@ -80,6 +80,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	formMatches := application.NewFormMatchesHandler(storage, time.Now)
 	go tasks.Repeat(ctx, "check followed tickets", checkInterval, watcher.Check)
 	for name, queue := range queues {
+		monitoring.ShowLifetime(set, queue)
 		go tasks.Repeat(ctx, "form matches of "+string(name), formInterval, func(ctx context.Context) error {
 			_, err := formMatches.Handle(ctx, queue)
 			return err

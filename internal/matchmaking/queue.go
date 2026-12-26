@@ -118,6 +118,10 @@ func (q Queue) Fleet() string {
 	return q.fleet
 }
 
+func (q Queue) TicketLifetime() time.Duration {
+	return q.ticketLifetime
+}
+
 func (q Queue) MaxDuration() time.Duration {
 	return q.maxDuration
 }
