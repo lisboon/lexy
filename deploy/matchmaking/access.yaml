@@ -13,7 +13,7 @@ rules:
     verbs: [create]
   - apiGroups: [agones.dev]
     resources: [gameservers]
-    verbs: [deletecollection]
+    verbs: [list, deletecollection]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
