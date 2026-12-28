@@ -2,6 +2,7 @@ resources:
   - ../../deploy/inventory
   - ../../deploy/matchmaking
   - fleet.yaml
+  - nats.yaml
   - postgres.yaml
 configMapGenerator:
   - name: lexy-queues
@@ -9,6 +10,8 @@ configMapGenerator:
     literals:
       - LEXY_QUEUE_FILES=/queues/duel.yaml
       - LEXY_CLUSTER_FILE=/queues/clusters.yaml
+  - name: lexy-nats
+    files: [nats.conf]
   - name: lexy-postgres
     literals:
       - matchmaking.sql=CREATE DATABASE matchmaking;
@@ -21,3 +24,4 @@ secretGenerator:
     literals:
       - LEXY_DATABASE_URL=postgres://lexy:lexy@lexy-postgres:5432/matchmaking?sslmode=disable
       - LEXY_SERVICE_TOKENS=local-development-token-never-use-it-elsewhere
+      - LEXY_NATS_URL=nats://lexy-nats:4222

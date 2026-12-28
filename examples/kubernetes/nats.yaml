@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lexy-nats
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: lexy-nats}
+  template:
+    metadata:
+      labels: {app: lexy-nats}
+    spec:
+      containers:
+        - name: nats
+          image: nats:2.15.4-alpine
+          args: [--config, /config/nats.conf]
+          readinessProbe:
+            tcpSocket: {port: 4222}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: config
+          configMap: {name: lexy-nats}
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lexy-nats
+spec:
+  selector: {app: lexy-nats}
+  ports:
+    - port: 4222

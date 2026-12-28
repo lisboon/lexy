@@ -55,6 +55,16 @@ services:
       create-matchmaking-database:
         condition: service_completed_successfully
 
+  nats:
+    image: nats:2.15.4-alpine
+    configs:
+      - source: nats
+        target: /etc/nats/nats-server.conf
+    ports:
+      - "127.0.0.1:${LEXY_NATS_PORT:-4222}:4222"
+    volumes:
+      - nats:/data
+
   inventory:
     build:
       context: .
@@ -78,6 +88,7 @@ services:
     environment:
       LEXY_DATABASE_URL: postgres://lexy:lexy@postgres:5432/matchmaking?sslmode=disable
       LEXY_SERVICE_TOKENS: local-development-token-never-use-it-elsewhere
+      LEXY_NATS_URL: nats://nats:4222
       LEXY_QUEUE_FILES: /queues/duel.yaml,/queues/ranked.yaml,/queues/raid.yaml
     volumes:
       - ./examples/matchmaking:/queues:ro
@@ -88,5 +99,14 @@ services:
       migrate-matchmaking:
         condition: service_completed_successfully
 
+configs:
+  nats:
+    content: |
+      jetstream {
+        store_dir: /data
+        sync_interval: always
+      }
+
 volumes:
+  nats:
   postgres:
