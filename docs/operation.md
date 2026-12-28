@@ -31,6 +31,7 @@
 | `lexy_ticket_lifetime_seconds`  | How long a ticket of the queue lives                                     |
 | `lexy_ticket_wait_seconds`      | How long groups waited until they got a match, with its server if any    |
 | `lexy_matches_total`            | Matches delivered                                                        |
+| `lexy_lost_matches_total`       | Matches whose server was gone, or closed by Lexy, without a result       |
 | `lexy_server_requests_total`    | Servers asked to each region, by result: `given`, `full` or `failed`     |
 | `lexy_requests_total`           | Calls by method and code                                                 |
 | `lexy_request_duration_seconds` | Duration of the calls. `GetTicket` includes the time it was told to wait |

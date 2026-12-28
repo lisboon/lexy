@@ -30,6 +30,7 @@ One file per decision, in [MADR 4](https://adr.github.io/madr/). A decision is n
 | [0022](0022-expose-metrics-in-the-prometheus-format.md) | Expose metrics in the Prometheus format | Accepted |
 | [0023](0023-ship-kubernetes-manifests-with-kustomize.md) | Ship Kubernetes manifests with Kustomize | Accepted |
 | [0024](0024-the-game-server-tells-the-result.md) | The game server tells the result | Accepted |
+| [0025](0025-find-lost-matches-by-listing-the-servers.md) | Find lost matches by listing the servers | Accepted |
 
 ## Template
 
