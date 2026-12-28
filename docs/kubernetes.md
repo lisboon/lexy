@@ -34,4 +34,5 @@ configMapGenerator:
   ```
 
 * Leave out a service that you do not use. Leave out `LEXY_CLUSTER_FILE` if no queue has a `fleet`.
+* For [match events](events.md), run NATS and add `LEXY_NATS_URL` to the secret of matchmaking.
 * The [configuration](operation.md#configuration) has the other variables, and [Game Servers](game-servers.md) the cluster file.

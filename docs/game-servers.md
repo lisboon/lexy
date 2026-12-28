@@ -82,7 +82,7 @@ curl http://localhost:8081/lexy.matchmaking.v1.MatchmakingService/FinishMatch \
 | 400 `invalid_argument` or 401 `unauthenticated` | Writes it to the log and calls `Shutdown`: the call or the token is wrong |
 | Any other, or none | Sends it again after 1 second. Lexy can be restarting |
 
-The result stays in the column `result` of the table `matches` for 30 days. A queue without a `fleet` also accepts it, from the server that the studio gave to the match.
+The result stays in the column `result` of the table `matches` for 30 days, and your other services can receive it as an [event](events.md). A queue without a `fleet` also accepts it, from the server that the studio gave to the match.
 
 ## When a Server Crashes
 
