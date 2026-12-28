@@ -45,6 +45,10 @@ func (f *fakeStorage) SaveServer(context.Context, application.PendingSession, se
 	return f.err
 }
 
+func (f *fakeStorage) SaveLostMatches(context.Context, []session.ID, time.Time) ([]matchmaking.QueueName, error) {
+	return []matchmaking.QueueName{"duel", "duel", "duos"}, f.err
+}
+
 type fakeOpener struct {
 	err error
 }
@@ -152,6 +156,16 @@ func assertMatches(t *testing.T, set *metrics.Set, matches string) {
 	default:
 		assertMetrics(t, set, `lexy_matches_total{queue="duel"} `+matches)
 	}
+}
+
+func TestLostMatchesAreCounted(t *testing.T) {
+	set := metrics.NewSet()
+
+	if _, err := monitoring.WatchStorage(&fakeStorage{}, set, now).SaveLostMatches(t.Context(), nil, start); err != nil {
+		t.Fatalf("SaveLostMatches: %v", err)
+	}
+
+	assertMetrics(t, set, `lexy_lost_matches_total{queue="duel"} 2`, `lexy_lost_matches_total{queue="duos"} 1`)
 }
 
 func TestTheLifetimeOfTheTicketsIsShown(t *testing.T) {

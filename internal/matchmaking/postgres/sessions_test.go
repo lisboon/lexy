@@ -61,6 +61,22 @@ func (f *fakeFleet) Close(_ context.Context, id session.ID) error {
 	return nil
 }
 
+func (f *fakeFleet) ListServers(context.Context) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	names := []string{"free"}
+	for id := range f.running {
+		names = append(names, "server-"+string(id))
+	}
+	return names, nil
+}
+
+func (f *fakeFleet) crash(id matchmaking.MatchID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.running, session.ID(id))
+}
+
 func newServiceWithFleet(t *testing.T) *service {
 	t.Helper()
 	service := newService(t)
