@@ -32,6 +32,7 @@ const (
 	checkInterval = 250 * time.Millisecond
 	openInterval  = 500 * time.Millisecond
 	closeInterval = 5 * time.Second
+	findInterval  = 10 * time.Second
 	cleanInterval = time.Minute
 
 	matchesPerBatch = 10
@@ -89,12 +90,16 @@ func run(ctx context.Context, logger *slog.Logger) error {
 
 	for region, cluster := range clusters {
 		openSessions := application.NewOpenSessionsHandler(storage, monitoring.WatchOpener(cluster, set, region), time.Now)
-		closeSessions := application.NewCloseSessionsHandler(repository, cluster, time.Now)
+		closeSessions := application.NewCloseSessionsHandler(storage, cluster, time.Now)
+		findLostMatches := application.NewFindLostMatchesHandler(storage, cluster, time.Now)
 		go tasks.Repeat(ctx, fmt.Sprintf("open sessions in region %q", region), openInterval, func(ctx context.Context) error {
 			return openSessions.Handle(ctx, region)
 		})
 		go tasks.Repeat(ctx, fmt.Sprintf("close sessions in region %q", region), closeInterval, func(ctx context.Context) error {
 			return closeSessions.Handle(ctx, region)
+		})
+		go tasks.Repeat(ctx, fmt.Sprintf("find lost matches in region %q", region), findInterval, func(ctx context.Context) error {
+			return findLostMatches.Handle(ctx, region)
 		})
 	}
 

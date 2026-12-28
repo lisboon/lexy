@@ -18,6 +18,8 @@ var waitBuckets = []float64{1, 2, 5, 10, 20, 30, 60, 120, 300, 600}
 type Storage interface {
 	application.WaitingTickets
 	application.PendingSessions
+	application.OverdueSessions
+	application.OpenSessions
 }
 
 type watchedStorage struct {
@@ -74,6 +76,14 @@ func (s *watchedStorage) SaveServer(ctx context.Context, pending application.Pen
 	}
 	s.countMatch(pending.Queue, pending.Arrivals)
 	return nil
+}
+
+func (s *watchedStorage) SaveLostMatches(ctx context.Context, ids []session.ID, now time.Time) ([]matchmaking.QueueName, error) {
+	queues, err := s.Storage.SaveLostMatches(ctx, ids, now)
+	for _, queue := range queues {
+		s.set.GetOrCreateCounter(fmt.Sprintf("lexy_lost_matches_total{queue=%q}", queue)).Inc()
+	}
+	return queues, err
 }
 
 func (s *watchedStorage) showLine(queue matchmaking.QueueName, tickets int, longestWait time.Duration) {

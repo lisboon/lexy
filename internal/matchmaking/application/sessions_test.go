@@ -3,6 +3,8 @@ package application_test
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +24,8 @@ type fakeSessions struct {
 	undone    []session.ID
 	fullUntil time.Time
 	closed    []session.ID
+	open      []application.OpenSession
+	lost      []session.ID
 	claimErr  error
 	saveErr   error
 }
@@ -51,9 +55,27 @@ func (f *fakeSessions) SaveClosedSession(_ context.Context, id session.ID) error
 	return f.saveErr
 }
 
+func (f *fakeSessions) ListOpenSessions(_ context.Context, region matchmaking.Region) ([]application.OpenSession, error) {
+	f.region = region
+	return f.open, f.claimErr
+}
+
+func (f *fakeSessions) SaveLostMatches(_ context.Context, ids []session.ID, _ time.Time) ([]matchmaking.QueueName, error) {
+	f.lost = append(f.lost, ids...)
+	return nil, f.saveErr
+}
+
 type fakeCluster struct {
-	err   error
-	limit time.Duration
+	err     error
+	limit   time.Duration
+	servers []string
+	listed  int
+}
+
+func (f *fakeCluster) ListServers(ctx context.Context) ([]string, error) {
+	f.limit = remaining(ctx)
+	f.listed++
+	return f.servers, f.err
 }
 
 func (f *fakeCluster) Open(ctx context.Context, opened session.Session) (session.Server, error) {
@@ -121,13 +143,14 @@ func TestCloseSessions(t *testing.T) {
 	tests := map[string]struct {
 		cluster  error
 		sessions fakeSessions
+		lost     int
 		closed   int
 		want     error
 	}{
-		"closed":          {nil, fakeSessions{}, 1, nil},
-		"cluster failure": {errCluster, fakeSessions{}, 0, errCluster},
-		"claim failure":   {nil, fakeSessions{claimErr: errDatabase}, 0, errDatabase},
-		"save failure":    {nil, fakeSessions{saveErr: errDatabase}, 1, errDatabase},
+		"closed":          {nil, fakeSessions{}, 1, 1, nil},
+		"cluster failure": {errCluster, fakeSessions{}, 0, 0, errCluster},
+		"claim failure":   {nil, fakeSessions{claimErr: errDatabase}, 0, 0, errDatabase},
+		"save failure":    {nil, fakeSessions{saveErr: errDatabase}, 1, 0, errDatabase},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -138,11 +161,50 @@ func TestCloseSessions(t *testing.T) {
 
 			err := application.NewCloseSessionsHandler(&sessions, cluster, now).Handle(t.Context(), "sa-east")
 
+			if len(sessions.lost) != test.lost {
+				t.Errorf("lost = %v, want %d", sessions.lost, test.lost)
+			}
 			if !errors.Is(err, test.want) || len(sessions.closed) != test.closed || sessions.region != "sa-east" {
 				t.Fatalf("closed = %v in %q, err = %v, want %d and %v", sessions.closed, sessions.region, err, test.closed, test.want)
 			}
 			if cluster.limit >= sessions.claimed {
 				t.Errorf("a request can last %v, longer than its claim of %v", cluster.limit, sessions.claimed)
+			}
+		})
+	}
+}
+
+func TestFindLostMatches(t *testing.T) {
+	open := []application.OpenSession{{ID: "1", Server: "duos-1"}, {ID: "2", Server: "duos-2"}, {ID: "3", Server: "duos-3"}}
+	tests := map[string]struct {
+		sessions fakeSessions
+		cluster  fakeCluster
+		lost     []session.ID
+		listed   int
+		want     string
+	}{
+		"servers that are gone": {fakeSessions{open: open}, fakeCluster{servers: []string{"duos-9", "duos-2"}}, []session.ID{"1", "3"}, 1, ""},
+		"every server runs":     {fakeSessions{open: open}, fakeCluster{servers: []string{"duos-3", "duos-2", "duos-1"}}, nil, 1, ""},
+		"no open match":         {fakeSessions{}, fakeCluster{}, nil, 0, ""},
+		"an empty cluster":      {fakeSessions{open: open}, fakeCluster{}, nil, 1, "check its namespace"},
+		"cluster failure":       {fakeSessions{open: open}, fakeCluster{servers: []string{"duos-9"}, err: errCluster}, nil, 1, errCluster.Error()},
+		"failure to read":       {fakeSessions{open: open, claimErr: errDatabase}, fakeCluster{}, nil, 0, errDatabase.Error()},
+		"failure to save":       {fakeSessions{open: open, saveErr: errDatabase}, fakeCluster{servers: []string{"duos-9"}}, []session.ID{"1", "2", "3"}, 1, errDatabase.Error()},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			sessions, cluster := test.sessions, test.cluster
+
+			err := application.NewFindLostMatchesHandler(&sessions, &cluster, now).Handle(t.Context(), "sa-east")
+
+			if (err == nil) != (test.want == "") || err != nil && !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("err = %v, want %q", err, test.want)
+			}
+			if !slices.Equal(sessions.lost, test.lost) || cluster.listed != test.listed || sessions.region != "sa-east" {
+				t.Fatalf("lost = %v after %d lists in %q, want %v after %d", sessions.lost, cluster.listed, sessions.region, test.lost, test.listed)
+			}
+			if test.listed > 0 && (cluster.limit <= 0 || cluster.limit > 10*time.Second) {
+				t.Errorf("the list can last %v, want up to 10 seconds", cluster.limit)
 			}
 		})
 	}

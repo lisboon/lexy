@@ -49,7 +49,7 @@ clusters:
     caFile: /clusters/sa-east/ca.crt
 ```
 
-In each of these clusters, apply [`access.yaml`](../deploy/matchmaking/access.yaml), with the only permissions that Lexy needs: to ask for a server and to delete the servers of a match. [`token.yaml`](../examples/kubernetes/token.yaml) creates its token and certificate: mount them in the matchmaking pods.
+In each of these clusters, apply [`access.yaml`](../deploy/matchmaking/access.yaml), with the only permissions that Lexy needs: to ask for a server, to list the servers and to delete those of a match. [`token.yaml`](../examples/kubernetes/token.yaml) creates its token and certificate: mount them in the matchmaking pods.
 
 ## What the Game Server Does
 
@@ -83,6 +83,14 @@ curl http://localhost:8081/lexy.matchmaking.v1.MatchmakingService/FinishMatch \
 | Any other, or none | Sends it again after 1 second. Lexy can be restarting |
 
 The result stays in the column `result` of the table `matches` for 30 days. A queue without a `fleet` also accepts it, from the server that the studio gave to the match.
+
+## When a Server Crashes
+
+Every 10 seconds, Lexy lists the servers of each cluster. A match without a result whose server is gone is lost: its column `lost_at` is filled and `lexy_lost_matches_total` goes up. So is a match that reaches `maxDuration` without a result.
+
+* A game that does not call `FinishMatch` has every match lost.
+* A result that arrives later is still saved, and then it is the one that counts.
+* Agones takes 1 or 2 seconds to remove a server that crashed, and longer one that stopped answering. The servers of a machine that stopped stay until the machine leaves the cluster.
 
 ## When Something Fails
 

@@ -120,6 +120,36 @@ func (r *Repository) ClaimOverdueSessions(ctx context.Context, region matchmakin
 	return ids, nil
 }
 
+func (r *Repository) ListOpenSessions(ctx context.Context, region matchmaking.Region) ([]application.OpenSession, error) {
+	rows, err := db.New(r.pool).ListOpenSessions(ctx, string(region))
+	if err != nil {
+		return nil, err
+	}
+
+	open := make([]application.OpenSession, len(rows))
+	for i, row := range rows {
+		open[i] = application.OpenSession{ID: session.ID(row.ID), Server: row.Server}
+	}
+	return open, nil
+}
+
+func (r *Repository) SaveLostMatches(ctx context.Context, ids []session.ID, now time.Time) ([]matchmaking.QueueName, error) {
+	lost := make([]string, len(ids))
+	for i, id := range ids {
+		lost[i] = string(id)
+	}
+	rows, err := db.New(r.pool).SaveLostMatches(ctx, db.SaveLostMatchesParams{Ids: lost, Now: now})
+	if err != nil {
+		return nil, err
+	}
+
+	queues := make([]matchmaking.QueueName, len(rows))
+	for i, queue := range rows {
+		queues[i] = matchmaking.QueueName(queue)
+	}
+	return queues, nil
+}
+
 func (r *Repository) SaveClosedSession(ctx context.Context, id session.ID) error {
 	return db.New(r.pool).SaveClosedSession(ctx, string(id))
 }

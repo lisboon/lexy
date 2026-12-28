@@ -25,6 +25,7 @@ import (
 const (
 	allocations = "POST /apis/allocation.agones.dev/v1/namespaces/games/gameserverallocations"
 	gameServers = "DELETE /apis/agones.dev/v1/namespaces/games/gameservers?labelSelector=lexy.dev%2Fmatch%3Dmatch"
+	servers     = "GET /apis/agones.dev/v1/namespaces/games/gameservers?includeObject=None"
 	allocated   = `{"status":{"state":"Allocated","gameServerName":"duos-1","address":"10.0.0.1","ports":[{"name":"game","port":7152},{"name":"query","port":7153}]}}`
 	unallocated = `{"status":{"state":"UnAllocated"}}`
 )
@@ -40,6 +41,7 @@ type cluster struct {
 	listener *listener
 	requests []string
 	tokens   []string
+	accepted []string
 }
 
 func newCluster(t *testing.T, answers map[string]answer) *cluster {
@@ -50,6 +52,7 @@ func newCluster(t *testing.T, answers map[string]answer) *cluster {
 		body, _ := io.ReadAll(r.Body)
 		fake.requests = append(fake.requests, strings.TrimSpace(request+" "+string(body)))
 		fake.tokens = append(fake.tokens, r.Header.Get("Authorization"))
+		fake.accepted = append(fake.accepted, r.Header.Get("Accept"))
 		found, expected := answers[request]
 		if !expected {
 			t.Errorf("unexpected request: %s", request)
@@ -147,6 +150,39 @@ func TestCloseDeletesEveryServerOfTheMatch(t *testing.T) {
 		if (err == nil) != closed || !slices.Equal(cluster.requests, []string{gameServers}) {
 			t.Errorf("%d: err = %v after %q", status, err, cluster.requests)
 		}
+	}
+}
+
+func TestListServersReadsTheirNames(t *testing.T) {
+	tests := map[string]struct {
+		answer answer
+		names  []string
+		want   string
+	}{
+		"servers":     {answer{http.StatusOK, `{"kind":"Table","rows":[{"cells":["duos-1","Allocated",7152],"object":null},{"cells":["duos-2","Ready",7153]}]}`}, []string{"duos-1", "duos-2"}, ""},
+		"no servers":  {answer{http.StatusOK, `{"kind":"Table","rows":[]}`}, nil, ""},
+		"refused":     {answer{http.StatusForbidden, "forbidden"}, nil, "the cluster answered 403: forbidden"},
+		"cut":         {answer{http.StatusOK, `{"kind":"Table","rows":[{"cells":["duos-1"]},`}, nil, "read the servers"},
+		"no cells":    {answer{http.StatusOK, `{"kind":"Table","rows":[{"cells":[]}]}`}, nil, "no names"},
+		"not a name":  {answer{http.StatusOK, `{"kind":"Table","rows":[{"cells":[1]}]}`}, nil, "no names"},
+		"not a table": {answer{http.StatusOK, `{"kind":"GameServerList","items":[{"metadata":{"name":"duos-1"}}]}`}, nil, "not a table"},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			cluster := newCluster(t, map[string]answer{servers: test.answer})
+
+			names, err := cluster.client.ListServers(t.Context())
+
+			if (err == nil) != (test.want == "") || err != nil && !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("err = %v, want %q", err, test.want)
+			}
+			if !slices.Equal(names, test.names) {
+				t.Fatalf("names = %q, want %q", names, test.names)
+			}
+			if want := "application/json;as=Table;g=meta.k8s.io;v=v1"; !slices.Equal(cluster.accepted, []string{want}) {
+				t.Fatalf("accepted = %q, want %q", cluster.accepted, want)
+			}
+		})
 	}
 }
 
