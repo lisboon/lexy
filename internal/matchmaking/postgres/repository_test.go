@@ -42,7 +42,7 @@ type service struct {
 
 func newService(t *testing.T) *service {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), "TRUNCATE tickets, matches, waiting_players, queue_leases, full_regions"); err != nil {
+	if _, err := pool.Exec(t.Context(), "TRUNCATE tickets, match_events, matches, waiting_players, queue_leases, full_regions"); err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
 	queue, err := matchmaking.NewQueue(matchmaking.Rules{
@@ -56,7 +56,7 @@ func newService(t *testing.T) *service {
 	if err != nil {
 		t.Fatalf("NewQueue: %v", err)
 	}
-	return &service{repository: postgres.NewRepository(pool), queue: queue, now: time.Now()}
+	return &service{repository: postgres.NewRepository(pool, true), queue: queue, now: time.Now()}
 }
 
 func (s *service) clock() time.Time {
@@ -362,7 +362,7 @@ func TestInstancesNeverSaveTheSameTicket(t *testing.T) {
 
 func TestOneInstanceLeasesTheQueue(t *testing.T) {
 	first := newService(t).repository
-	second := postgres.NewRepository(pool)
+	second := postgres.NewRepository(pool, true)
 	assertLease := func(repository *postgres.Repository, queue matchmaking.QueueName, want bool) {
 		t.Helper()
 		if got, err := repository.LeaseQueue(t.Context(), queue); got != want || err != nil {
@@ -451,7 +451,7 @@ func TestMatchesStayWholeWhenConnectionsDie(t *testing.T) {
 		matchers.Go(func() {
 			instance := *service
 			for {
-				instance.repository = postgres.NewRepository(pool)
+				instance.repository = postgres.NewRepository(pool, true)
 				_, _ = pool.Exec(ctx, "UPDATE queue_leases SET expires_at = now()")
 				_, _ = instance.form(ctx)
 				select {
