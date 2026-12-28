@@ -80,7 +80,10 @@ func (r *Repository) SaveServer(ctx context.Context, pending application.Pending
 		if saved == 0 {
 			return errClaimLost
 		}
-		return queries.DeleteMatchedPlayers(ctx, string(pending.Session.ID))
+		if err := queries.DeleteMatchedPlayers(ctx, string(pending.Session.ID)); err != nil {
+			return fmt.Errorf("delete matched players: %w", err)
+		}
+		return r.saveEvents(ctx, queries, application.EventFormed, []string{string(pending.Session.ID)})
 	})
 }
 
@@ -138,14 +141,23 @@ func (r *Repository) SaveLostMatches(ctx context.Context, ids []session.ID, now 
 	for i, id := range ids {
 		lost[i] = string(id)
 	}
-	rows, err := db.New(r.pool).SaveLostMatches(ctx, db.SaveLostMatchesParams{Ids: lost, Now: now})
+	var queues []matchmaking.QueueName
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		queries := db.New(tx)
+
+		rows, err := queries.SaveLostMatches(ctx, db.SaveLostMatchesParams{Ids: lost, Now: now})
+		if err != nil {
+			return err
+		}
+		saved := make([]string, len(rows))
+		for i, row := range rows {
+			saved[i] = row.ID
+			queues = append(queues, matchmaking.QueueName(row.Queue))
+		}
+		return r.saveEvents(ctx, queries, application.EventLost, saved)
+	})
 	if err != nil {
 		return nil, err
-	}
-
-	queues := make([]matchmaking.QueueName, len(rows))
-	for i, queue := range rows {
-		queues[i] = matchmaking.QueueName(queue)
 	}
 	return queues, nil
 }

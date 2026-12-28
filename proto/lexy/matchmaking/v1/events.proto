@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package lexy.matchmaking.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "lexy/matchmaking/v1/matchmaking.proto";
+
+message MatchEvent {
+  Match match = 1;
+  string queue = 2;
+  google.protobuf.Timestamp time = 3;
+  google.protobuf.Struct result = 4;
+}

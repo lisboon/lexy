@@ -207,7 +207,7 @@ WHERE id IN (
     AND lost.lost_at IS NULL
   FOR UPDATE SKIP LOCKED
 )
-RETURNING queue;
+RETURNING id, queue;
 
 -- name: SaveClosedSession :exec
 WITH undone AS (
@@ -232,6 +232,28 @@ SELECT result
 FROM matches
 WHERE id = @id
   AND finished_at IS NOT NULL;
+
+-- name: InsertEvents :exec
+INSERT INTO match_events (match_id, type)
+SELECT unnest(@match_ids::text[]), @type;
+
+-- name: LockWaitingEvents :many
+SELECT match_events.match_id, match_events.type, match_events.created_at, matches.queue, matches.region, coalesce(matches.address, '') AS address, coalesce(matches.port, 0) AS port, matches.result
+FROM match_events
+JOIN matches ON matches.id = match_events.match_id
+WHERE match_events.sent_at IS NULL
+ORDER BY match_events.created_at
+LIMIT @max_events
+FOR UPDATE OF match_events SKIP LOCKED;
+
+-- name: SaveSentEvents :exec
+UPDATE match_events
+SET sent_at = now()
+FROM (
+  SELECT unnest(@match_ids::text[]) AS match_id, unnest(@types::text[]) AS type
+) AS sent
+WHERE match_events.match_id = sent.match_id
+  AND match_events.type = sent.type;
 
 -- name: DeleteMatches :execrows
 WITH old AS (
