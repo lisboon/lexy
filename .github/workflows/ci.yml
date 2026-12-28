@@ -101,7 +101,7 @@ jobs:
           }
           call ApplyTransactions '{"transactions":[{"transactionId":"ci","reason":"ci","changes":[{"playerId":"ci","itemId":"wood","quantity":10}]}]}'
           call GetInventory '{"playerId":"ci"}' | jq --exit-status '.items == [{"itemId":"wood","quantity":"10"}]'
-      - name: Form a match of two players
+      - name: Form a match of two players and finish it
         run: |
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8081/healthz
           call() {
@@ -111,7 +111,9 @@ jobs:
           }
           call CreateTicket '{"ticketId":"ci-1","queue":"duel","playerIds":["ci-1"],"signals":{"skill":1500}}'
           call CreateTicket '{"ticketId":"ci-2","queue":"duel","playerIds":["ci-2"],"signals":{"skill":1550}}'
-          call GetTicket '{"ticketId":"ci-1","waitSeconds":10}' | jq --exit-status '.status == "TICKET_STATUS_MATCHED" and .match.teams == [{"playerIds":["ci-1"]},{"playerIds":["ci-2"]}]'
+          match=$(call GetTicket '{"ticketId":"ci-1","waitSeconds":10}')
+          jq --exit-status '.status == "TICKET_STATUS_MATCHED" and .match.teams == [{"playerIds":["ci-1"]},{"playerIds":["ci-2"]}]' <<< "$match"
+          call FinishMatch "$(jq '{matchId: .match.matchId, result: {winner: 0}}' <<< "$match")"
       - name: Check the size of the images
         run: |
           for image in lexy-inventory lexy-matchmaking; do
@@ -165,6 +167,7 @@ jobs:
           server=$(kubectl get gameservers -l "lexy.dev/match=$(jq --raw-output .matchId <<< "$match")" -o json | jq --exit-status '.items[0]')
           test "$(jq '.status | "\(.address):\(.ports[0].port)"' <<< "$server")" = "$(jq '"\(.address):\(.port)"' <<< "$match")"
           test "$(jq --raw-output '.metadata.annotations["lexy.dev/players"]' <<< "$server")" = '[["ci-1"],["ci-2"]]'
+          call $matchmaking/FinishMatch "$(jq '{matchId, result: {winner: 0}}' <<< "$match")"
           kubectl exec deployment/lexy-postgres -- psql --username lexy matchmaking --command "UPDATE matches SET closes_at = now()"
           kubectl wait --for=delete "gameserver/$(jq --raw-output .metadata.name <<< "$server")" --timeout=60s
       - if: failure()
