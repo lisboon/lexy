@@ -197,6 +197,19 @@ SET closes_at = NULL
 WHERE matches.id = @id
   AND matches.server IS NOT NULL;
 
+-- name: FinishMatch :execrows
+UPDATE matches
+SET finished_at = @finished_at::timestamptz, result = @result
+WHERE id = @id
+  AND finished_at IS NULL
+  AND (fleet = '' OR server IS NOT NULL);
+
+-- name: GetResult :one
+SELECT result
+FROM matches
+WHERE id = @id
+  AND finished_at IS NOT NULL;
+
 -- name: DeleteMatches :execrows
 WITH old AS (
   SELECT matches.id

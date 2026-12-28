@@ -223,6 +223,42 @@ func (q *Queries) DeleteWaitingPlayers(ctx context.Context, ticketIds []string) 
 	return err
 }
 
+const finishMatch = `-- name: FinishMatch :execrows
+UPDATE matches
+SET finished_at = $1::timestamptz, result = $2
+WHERE id = $3
+  AND finished_at IS NULL
+  AND (fleet = '' OR server IS NOT NULL)
+`
+
+type FinishMatchParams struct {
+	FinishedAt time.Time
+	Result     []byte
+	ID         string
+}
+
+func (q *Queries) FinishMatch(ctx context.Context, arg FinishMatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishMatch, arg.FinishedAt, arg.Result, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getResult = `-- name: GetResult :one
+SELECT result
+FROM matches
+WHERE id = $1
+  AND finished_at IS NOT NULL
+`
+
+func (q *Queries) GetResult(ctx context.Context, id string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getResult, id)
+	var result []byte
+	err := row.Scan(&result)
+	return result, err
+}
+
 const getTicket = `-- name: GetTicket :one
 SELECT id, queue, player_ids, signals, created_at, expires_at, cancelled, match_id, team, latencies
 FROM tickets

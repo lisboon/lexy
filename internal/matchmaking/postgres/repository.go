@@ -153,6 +153,25 @@ func (r *Repository) SaveMatches(ctx context.Context, queue matchmaking.Queue, m
 	return saved, nil
 }
 
+func (r *Repository) FinishMatch(ctx context.Context, id matchmaking.MatchID, result matchmaking.Result, now time.Time) error {
+	queries := db.New(r.pool)
+	finished, err := queries.FinishMatch(ctx, db.FinishMatchParams{ID: string(id), Result: []byte(result), FinishedAt: now})
+	if err != nil || finished == 1 {
+		return err
+	}
+	saved, err := queries.GetResult(ctx, string(id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return matchmaking.ErrMatchNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if matchmaking.Result(saved) != result {
+		return matchmaking.ErrResultConflict
+	}
+	return nil
+}
+
 func (r *Repository) DeleteMatches(ctx context.Context, before time.Time, limit int32) (int64, error) {
 	return db.New(r.pool).DeleteMatches(ctx, db.DeleteMatchesParams{Before: before, MaxMatches: limit})
 }

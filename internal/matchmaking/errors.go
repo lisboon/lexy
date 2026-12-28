@@ -24,4 +24,8 @@ var (
 	ErrTicketMatched         = errors.New("matchmaking: ticket already has a match")
 	ErrTicketExpired         = errors.New("matchmaking: ticket expired")
 	ErrTicketCancelled       = errors.New("matchmaking: ticket was cancelled")
+	ErrInvalidMatchID        = errors.New("matchmaking: match id must have 1 to 128 visible ASCII characters")
+	ErrInvalidResult         = errors.New("matchmaking: result must be a JSON object of up to 64 KiB")
+	ErrMatchNotFound         = errors.New("matchmaking: match does not exist or still waits for its server")
+	ErrResultConflict        = errors.New("matchmaking: match already finished with another result")
 )

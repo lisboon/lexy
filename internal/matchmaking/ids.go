@@ -16,6 +16,13 @@ func NewTicketID(value string) (TicketID, error) {
 	return TicketID(value), nil
 }
 
+func NewMatchID(value string) (MatchID, error) {
+	if !isToken(value) {
+		return "", ErrInvalidMatchID
+	}
+	return MatchID(value), nil
+}
+
 func isToken(value string) bool {
 	if value == "" || len(value) > maxTokenLength {
 		return false
