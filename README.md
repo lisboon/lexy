@@ -50,7 +50,7 @@ lexy GetTicket '{"ticketId":"ticket-1","waitSeconds":30}'
 
 ```
 Your game backend ──► matchmaking ──► Agones ──► a server for the match
-Your game servers ──► inventory
+Your game servers ──► matchmaking (results) and inventory
                           │
                      PostgreSQL
 ```

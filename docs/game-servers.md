@@ -56,10 +56,33 @@ In each of these clusters, apply [`access.yaml`](../deploy/matchmaking/access.ya
 | Moment | With the [SDK of Agones](https://agones.dev/site/docs/guides/client-sdks/) |
 | --- | --- |
 | It starts | Call `Ready` |
-| It gets a match | Read the annotation `lexy.dev/players`, with the players of each team: `[["player-1"],["player-2"]]` |
-| The match ends, or nobody joins | Call `Shutdown` |
+| It gets a match | Read the label `lexy.dev/match`, with the id of the match, and the annotation `lexy.dev/players`, with the players of each team: `[["player-1"],["player-2"]]` |
+| The match ends | [Tell Lexy the result](#tell-the-result), then call `Shutdown` |
+| Nobody joins | Call `Shutdown` |
 
 Lexy closes a server that is still open at `maxDuration`, so set it above the longest match. The time counts from when the match is formed.
+
+## Tell the Result
+
+The game server calls `FinishMatch` with one of the tokens in `LEXY_SERVICE_TOKENS`. Never send this call from the game client: a player could choose the winner.
+
+```bash
+curl http://localhost:8081/lexy.matchmaking.v1.MatchmakingService/FinishMatch \
+  -H "Authorization: Bearer local-development-token-never-use-it-elsewhere" \
+  -H "Content-Type: application/json" \
+  -d '{"matchId":"VI6ITFQFYSI5SKZBAFCPGVBJE3","result":{"winner":0,"score":[13,9]}}'
+```
+
+`result` is any JSON object of up to 64 KiB, and Lexy does not read it. Send numbers above 2^53 as text.
+
+| Answer | What the game server does |
+| --- | --- |
+| 200 | Calls `Shutdown`. The same result sent again also answers 200 |
+| 409 `already_exists` | Calls `Shutdown`. The match already has another result, and the first one stays |
+| 400 `invalid_argument` or 401 `unauthenticated` | Writes it to the log and calls `Shutdown`: the call or the token is wrong |
+| Any other, or none | Sends it again after 1 second. Lexy can be restarting |
+
+The result stays in the column `result` of the table `matches` for 30 days. A queue without a `fleet` also accepts it, from the server that the studio gave to the match.
 
 ## When Something Fails
 

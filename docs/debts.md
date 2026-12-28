@@ -6,7 +6,10 @@ What is missing or incomplete, and when to come back to it. Remove a line in the
 
 | Debt | Effect | When |
 | --- | --- | --- |
-| Lexy does not know when a match ends or its server crashes | Nobody is told, and the players have to queue again by themselves | Match events, with NATS |
+| Lexy does not notice that a server crashed | Its match has no result and nobody is told | Next: compare the open matches with the servers of each cluster |
+| The result of a match is only in the database | Other services must read the table | Match events, with NATS |
+| When a machine stops, Agones still shows its servers as free until the machine leaves the cluster | New matches can go to a dead server | Unreal plugin: queue again when the server does not answer |
+| Any service token can finish any match | A stolen token can invent results | Before the first production use |
 | Only the game knows that nobody joined | An empty server runs until `maxDuration` | Unreal plugin: close by itself after 1 minute |
 | The game server cannot check who connects | Anyone with the address can try to join | Player login |
 | Nobody can join a match that already started, and there are no private rooms | A player who leaves is not replaced | First game that needs it. `internal/session` may become a service |
