@@ -73,6 +73,17 @@ func TestTicketRepeatsOnlyTheSameRequest(t *testing.T) {
 	}
 }
 
+func TestNewMatchIDRejectsInvalidValues(t *testing.T) {
+	for _, value := range []string{"", "a b", "a\x00", strings.Repeat("a", 129)} {
+		if _, err := matchmaking.NewMatchID(value); !errors.Is(err, matchmaking.ErrInvalidMatchID) {
+			t.Errorf("NewMatchID(%q) = %v, want %v", value, err, matchmaking.ErrInvalidMatchID)
+		}
+	}
+	if id, err := matchmaking.NewMatchID("a"); id != "a" || err != nil {
+		t.Errorf("NewMatchID = %q, %v, want a", id, err)
+	}
+}
+
 func TestNewTicketIDRejectsInvalidValues(t *testing.T) {
 	for _, value := range []string{"", "a b", strings.Repeat("a", 129)} {
 		if _, err := matchmaking.NewTicketID(value); !errors.Is(err, matchmaking.ErrInvalidTicketID) {

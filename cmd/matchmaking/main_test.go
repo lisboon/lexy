@@ -103,6 +103,7 @@ maxDuration: 1h
 		}()
 		httpservertest.WaitUntilHealthy(t, address)
 		create, get := "http://"+address+matchmakingv1connect.MatchmakingServiceCreateTicketProcedure, "http://"+address+matchmakingv1connect.MatchmakingServiceGetTicketProcedure
+		finish := "http://" + address + matchmakingv1connect.MatchmakingServiceFinishMatchProcedure
 
 		if status, answer := httpservertest.Post(t, create, token, `{"ticketId":"1","queue":"solo","playerIds":["a"],"latenciesMs":{"sa-east":20}}`); status != http.StatusOK {
 			t.Fatalf("create = %d %s, want %d", status, answer, http.StatusOK)
@@ -110,7 +111,15 @@ maxDuration: 1h
 		if _, answer := httpservertest.Post(t, get, token, `{"ticketId":"1","waitSeconds":9}`); !strings.Contains(answer, `"address":"10.0.0.1"`) || !strings.Contains(answer, `"port":7152`) {
 			t.Fatalf("ticket = %s, want the address of the server", answer)
 		}
+		var match string
+		if err := pool.QueryRow(t.Context(), "SELECT id FROM matches").Scan(&match); err != nil {
+			t.Fatalf("read the match: %v", err)
+		}
+		if status, answer := httpservertest.Post(t, finish, token, `{"matchId":"`+match+`","result":{"winner":0}}`); status != http.StatusOK {
+			t.Fatalf("finish = %d %s, want %d", status, answer, http.StatusOK)
+		}
 		httpservertest.AssertMetrics(t, metricsAddress,
+			`lexy_requests_total{method="FinishMatch",code="ok"} 1`,
 			`lexy_requests_total{method="CreateTicket",code="ok"} 1`,
 			`lexy_server_requests_total{region="sa-east",fleet="duos",result="given"} 1`,
 			`lexy_matches_total{queue="solo"} 1`,
