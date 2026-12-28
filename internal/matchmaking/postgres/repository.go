@@ -19,13 +19,14 @@ import (
 )
 
 type Repository struct {
-	pool  *pgxpool.Pool
-	owner string
+	pool       *pgxpool.Pool
+	owner      string
+	keepEvents bool
 }
 
-func NewRepository(pool *pgxpool.Pool) *Repository {
+func NewRepository(pool *pgxpool.Pool, keepEvents bool) *Repository {
 	host, _ := os.Hostname()
-	return &Repository{pool: pool, owner: host + "-" + rand.Text()}
+	return &Repository{pool: pool, owner: host + "-" + rand.Text(), keepEvents: keepEvents}
 }
 
 func (r *Repository) CreateTicket(ctx context.Context, ticket *matchmaking.Ticket) error {
@@ -145,7 +146,7 @@ func (r *Repository) SaveMatches(ctx context.Context, queue matchmaking.Queue, m
 		if len(saved) == 0 {
 			return nil
 		}
-		return insertMatches(ctx, queries, queue, saved, now)
+		return r.insertMatches(ctx, queries, queue, saved, now)
 	})
 	if err != nil {
 		return nil, err
@@ -154,12 +155,11 @@ func (r *Repository) SaveMatches(ctx context.Context, queue matchmaking.Queue, m
 }
 
 func (r *Repository) FinishMatch(ctx context.Context, id matchmaking.MatchID, result matchmaking.Result, now time.Time) error {
-	queries := db.New(r.pool)
-	finished, err := queries.FinishMatch(ctx, db.FinishMatchParams{ID: string(id), Result: []byte(result), FinishedAt: now})
-	if err != nil || finished == 1 {
+	finished, err := r.saveResult(ctx, id, result, now)
+	if err != nil || finished {
 		return err
 	}
-	saved, err := queries.GetResult(ctx, string(id))
+	saved, err := db.New(r.pool).GetResult(ctx, string(id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return matchmaking.ErrMatchNotFound
 	}
@@ -170,6 +170,21 @@ func (r *Repository) FinishMatch(ctx context.Context, id matchmaking.MatchID, re
 		return matchmaking.ErrResultConflict
 	}
 	return nil
+}
+
+func (r *Repository) saveResult(ctx context.Context, id matchmaking.MatchID, result matchmaking.Result, now time.Time) (bool, error) {
+	var finished int64
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		queries := db.New(tx)
+
+		var err error
+		finished, err = queries.FinishMatch(ctx, db.FinishMatchParams{ID: string(id), Result: []byte(result), FinishedAt: now})
+		if err != nil || finished == 0 {
+			return err
+		}
+		return r.saveEvents(ctx, queries, application.EventFinished, []string{string(id)})
+	})
+	return finished == 1, err
 }
 
 func (r *Repository) DeleteMatches(ctx context.Context, before time.Time, limit int32) (int64, error) {
@@ -261,7 +276,7 @@ func completeMatches(matches []matchmaking.Match, waiting []string) []matchmakin
 	})
 }
 
-func insertMatches(ctx context.Context, queries *db.Queries, queue matchmaking.Queue, matches []matchmaking.Match, now time.Time) error {
+func (r *Repository) insertMatches(ctx context.Context, queries *db.Queries, queue matchmaking.Queue, matches []matchmaking.Match, now time.Time) error {
 	rows := db.InsertMatchesParams{Queue: string(queue.Name()), FormedAt: now, Fleet: queue.Fleet()}
 	needsServer := queue.Fleet() != ""
 	if needsServer {
@@ -296,7 +311,7 @@ func insertMatches(ctx context.Context, queries *db.Queries, queue matchmaking.Q
 	if err := queries.DeleteWaitingPlayers(ctx, assigned.Ids); err != nil {
 		return fmt.Errorf("delete waiting players: %w", err)
 	}
-	return nil
+	return r.saveEvents(ctx, queries, application.EventFormed, rows.Ids)
 }
 
 func toTicket(row db.Ticket) (*matchmaking.Ticket, error) {

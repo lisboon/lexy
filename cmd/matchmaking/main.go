@@ -16,6 +16,7 @@ import (
 
 	"github.com/lisboon/lexy/internal/auth"
 	"github.com/lisboon/lexy/internal/matchmaking/application"
+	"github.com/lisboon/lexy/internal/matchmaking/events"
 	"github.com/lisboon/lexy/internal/matchmaking/monitoring"
 	matchmakingpostgres "github.com/lisboon/lexy/internal/matchmaking/postgres"
 	"github.com/lisboon/lexy/internal/matchmaking/rpc"
@@ -33,6 +34,7 @@ const (
 	openInterval  = 500 * time.Millisecond
 	closeInterval = 5 * time.Second
 	findInterval  = 10 * time.Second
+	sendInterval  = 500 * time.Millisecond
 	cleanInterval = time.Minute
 
 	matchesPerBatch = 10
@@ -63,7 +65,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("read LEXY_CLUSTER_FILE: %w", err)
 	}
-	databaseURL := os.Getenv("LEXY_DATABASE_URL")
+	databaseURL, natsURL := os.Getenv("LEXY_DATABASE_URL"), os.Getenv("LEXY_NATS_URL")
 	if databaseURL == "" {
 		return errors.New("LEXY_DATABASE_URL is required")
 	}
@@ -75,7 +77,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 
 	set := metrics.NewSet()
 	platformmonitoring.CountConnections(set, pool)
-	repository, tasks := matchmakingpostgres.NewRepository(pool), background.NewTasks(logger, set)
+	repository, tasks := matchmakingpostgres.NewRepository(pool, natsURL != ""), background.NewTasks(logger, set)
 	storage := monitoring.WatchStorage(repository, set, time.Now)
 	watcher := application.NewTicketWatcher(repository, time.Now)
 	formMatches := application.NewFormMatchesHandler(storage, time.Now)
@@ -101,6 +103,15 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		go tasks.Repeat(ctx, fmt.Sprintf("find lost matches in region %q", region), findInterval, func(ctx context.Context) error {
 			return findLostMatches.Handle(ctx, region)
 		})
+	}
+
+	if natsURL != "" {
+		publisher, err := events.NewPublisher(natsURL, logger)
+		if err != nil {
+			return fmt.Errorf("read LEXY_NATS_URL: %w", err)
+		}
+		defer publisher.Close()
+		go tasks.Repeat(ctx, "send match events", sendInterval, application.NewSendEventsHandler(repository, publisher).Handle)
 	}
 
 	go tasks.Repeat(ctx, "delete old matches", cleanInterval, retention.Clean(repository.DeleteMatches, matchesPerBatch, time.Now))

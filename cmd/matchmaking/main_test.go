@@ -17,6 +17,7 @@ import (
 	"github.com/lisboon/lexy/gen/lexy/matchmaking/v1/matchmakingv1connect"
 	"github.com/lisboon/lexy/internal/matchmaking/application"
 	"github.com/lisboon/lexy/internal/platform/httpservertest"
+	"github.com/lisboon/lexy/internal/platform/natstest"
 	"github.com/lisboon/lexy/internal/platform/postgrestest"
 )
 
@@ -93,6 +94,7 @@ maxDuration: 1h
 		t.Setenv("LEXY_SERVICE_TOKENS", token)
 		t.Setenv("LEXY_QUEUE_FILES", queue)
 		t.Setenv("LEXY_CLUSTER_FILE", clusters)
+		t.Setenv("LEXY_NATS_URL", "nats://"+natstest.Start(t))
 		t.Setenv("LEXY_ADDRESS", address)
 		t.Setenv("LEXY_METRICS_ADDRESS", metricsAddress)
 		t.Setenv("LEXY_DATABASE_MAX_CONNECTIONS", "7")
@@ -148,6 +150,15 @@ maxDuration: 1h
 			if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM matches WHERE lost_at IS NOT NULL").Scan(&lost); err != nil {
 				t.Fatalf("read the matches: %v", err)
 			}
+		}
+		sent := 0
+		for deadline := time.Now().Add(10 * time.Second); sent < 4 && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+			if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM match_events WHERE sent_at IS NOT NULL").Scan(&sent); err != nil {
+				t.Fatalf("read the events: %v", err)
+			}
+		}
+		if sent != 4 {
+			t.Errorf("sent = %d events, want 4: two formed, one finished and one lost", sent)
 		}
 		httpservertest.AssertMetrics(t, metricsAddress, `lexy_lost_matches_total{queue="solo"} 1`)
 		if _, err := pool.Exec(t.Context(), "UPDATE matches SET closes_at = now()"); err != nil {

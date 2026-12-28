@@ -17,6 +17,7 @@ Lexy puts players in a match, gives the match a dedicated server on Kubernetes t
 - **Simulator.** See the waits and the quality of the matches before any player does.
 - **Game servers.** Each match gets its own server from an Agones fleet, and Lexy closes the ones that stay open too long.
 - **Inventory.** Give, remove and trade items. A call that is sent twice counts once.
+- **Match events.** Your services hear when a match forms, finishes or is lost, through NATS. Optional.
 - **Ready to operate.** Kubernetes manifests, metrics and alerts for Prometheus.
 
 ## Quickstart
@@ -52,7 +53,7 @@ lexy GetTicket '{"ticketId":"ticket-1","waitSeconds":30}'
 Your game backend ──► matchmaking ──► Agones ──► a server for the match
 Your game servers ──► matchmaking (results) and inventory
                           │
-                     PostgreSQL
+                     PostgreSQL ──► NATS (optional) ──► your other services
 ```
 
 The services speak HTTP with JSON, gRPC and [Connect](https://connectrpc.com). The contracts are in [`proto`](proto).
@@ -63,6 +64,7 @@ The services speak HTTP with JSON, gRPC and [Connect](https://connectrpc.com). T
 | --- | --- |
 | [Matchmaking](docs/matchmaking.md) | How to choose goals and regions, and simulate a queue |
 | [Game Servers](docs/game-servers.md) | How a match gets its server, and what the game must do |
+| [Match Events](docs/events.md) | How your services receive results and give rewards |
 | [Inventory](docs/inventory.md) | How to give, trade and read items |
 | [Run on Kubernetes](docs/kubernetes.md) | How to install, update and change a queue |
 | [Operation](docs/operation.md) | Configuration, metrics and alerts |
@@ -71,7 +73,7 @@ The services speak HTTP with JSON, gRPC and [Connect](https://connectrpc.com). T
 ## Roadmap
 
 - [x] Inventory, matchmaking and game servers with Agones
-- [ ] Match events with NATS: formed, ended, server lost
+- [x] Match events with NATS: formed, finished, lost
 - [ ] Unreal Engine plugin
 - [ ] Player login, with limits per player on Redis
 

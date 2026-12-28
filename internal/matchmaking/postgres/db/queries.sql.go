@@ -283,6 +283,21 @@ func (q *Queries) GetTicket(ctx context.Context, id string) (Ticket, error) {
 	return i, err
 }
 
+const insertEvents = `-- name: InsertEvents :exec
+INSERT INTO match_events (match_id, type)
+SELECT unnest($1::text[]), $2
+`
+
+type InsertEventsParams struct {
+	MatchIds []string
+	Type     string
+}
+
+func (q *Queries) InsertEvents(ctx context.Context, arg InsertEventsParams) error {
+	_, err := q.db.Exec(ctx, insertEvents, arg.MatchIds, arg.Type)
+	return err
+}
+
 const insertMatches = `-- name: InsertMatches :exec
 INSERT INTO matches (id, queue, region, formed_at, fleet, next_request_at, closes_at)
 SELECT unnest($1::text[]), $2, unnest($3::text[]), $4, $5, $6::timestamptz, $7::timestamptz
@@ -645,6 +660,56 @@ func (q *Queries) LockTicket(ctx context.Context, id string) (Ticket, error) {
 	return i, err
 }
 
+const lockWaitingEvents = `-- name: LockWaitingEvents :many
+SELECT match_events.match_id, match_events.type, match_events.created_at, matches.queue, matches.region, coalesce(matches.address, '') AS address, coalesce(matches.port, 0) AS port, matches.result
+FROM match_events
+JOIN matches ON matches.id = match_events.match_id
+WHERE match_events.sent_at IS NULL
+ORDER BY match_events.created_at
+LIMIT $1
+FOR UPDATE OF match_events SKIP LOCKED
+`
+
+type LockWaitingEventsRow struct {
+	MatchID   string
+	Type      string
+	CreatedAt time.Time
+	Queue     string
+	Region    string
+	Address   string
+	Port      int32
+	Result    []byte
+}
+
+func (q *Queries) LockWaitingEvents(ctx context.Context, maxEvents int32) ([]LockWaitingEventsRow, error) {
+	rows, err := q.db.Query(ctx, lockWaitingEvents, maxEvents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockWaitingEventsRow
+	for rows.Next() {
+		var i LockWaitingEventsRow
+		if err := rows.Scan(
+			&i.MatchID,
+			&i.Type,
+			&i.CreatedAt,
+			&i.Queue,
+			&i.Region,
+			&i.Address,
+			&i.Port,
+			&i.Result,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockWaitingPlayers = `-- name: LockWaitingPlayers :many
 SELECT tickets.id
 FROM tickets
@@ -789,7 +854,7 @@ WHERE id IN (
     AND lost.lost_at IS NULL
   FOR UPDATE SKIP LOCKED
 )
-RETURNING queue
+RETURNING id, queue
 `
 
 type SaveLostMatchesParams struct {
@@ -797,24 +862,49 @@ type SaveLostMatchesParams struct {
 	Ids []string
 }
 
-func (q *Queries) SaveLostMatches(ctx context.Context, arg SaveLostMatchesParams) ([]string, error) {
+type SaveLostMatchesRow struct {
+	ID    string
+	Queue string
+}
+
+func (q *Queries) SaveLostMatches(ctx context.Context, arg SaveLostMatchesParams) ([]SaveLostMatchesRow, error) {
 	rows, err := q.db.Query(ctx, saveLostMatches, arg.Now, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []SaveLostMatchesRow
 	for rows.Next() {
-		var queue string
-		if err := rows.Scan(&queue); err != nil {
+		var i SaveLostMatchesRow
+		if err := rows.Scan(&i.ID, &i.Queue); err != nil {
 			return nil, err
 		}
-		items = append(items, queue)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return items, nil
+}
+
+const saveSentEvents = `-- name: SaveSentEvents :exec
+UPDATE match_events
+SET sent_at = now()
+FROM (
+  SELECT unnest($1::text[]) AS match_id, unnest($2::text[]) AS type
+) AS sent
+WHERE match_events.match_id = sent.match_id
+  AND match_events.type = sent.type
+`
+
+type SaveSentEventsParams struct {
+	MatchIds []string
+	Types    []string
+}
+
+func (q *Queries) SaveSentEvents(ctx context.Context, arg SaveSentEventsParams) error {
+	_, err := q.db.Exec(ctx, saveSentEvents, arg.MatchIds, arg.Types)
+	return err
 }
 
 const saveServer = `-- name: SaveServer :execrows

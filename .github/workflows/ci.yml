@@ -114,6 +114,8 @@ jobs:
           match=$(call GetTicket '{"ticketId":"ci-1","waitSeconds":10}')
           jq --exit-status '.status == "TICKET_STATUS_MATCHED" and .match.teams == [{"playerIds":["ci-1"]},{"playerIds":["ci-2"]}]' <<< "$match"
           call FinishMatch "$(jq '{matchId: .match.matchId, result: {winner: 0}}' <<< "$match")"
+          sent() { docker compose exec -T postgres psql --username lexy matchmaking --tuples-only --no-align --command "SELECT string_agg(type, ',' ORDER BY type) FROM match_events WHERE sent_at IS NOT NULL"; }
+          timeout 60 bash -c "$(declare -f sent); until [ \"\$(sent)\" = finished,formed ]; do sleep 1; done"
       - name: Check the size of the images
         run: |
           for image in lexy-inventory lexy-matchmaking; do
@@ -177,6 +179,8 @@ jobs:
           matches() { kubectl exec deployment/lexy-postgres -- psql --username lexy matchmaking --tuples-only --no-align --command "SELECT id FROM matches WHERE lost_at IS NOT NULL"; }
           timeout 60 bash -c "$(declare -f matches); until [ -n \"\$(matches)\" ]; do sleep 1; done"
           test "$(matches)" = "$lost"
+          sent() { kubectl exec deployment/lexy-postgres -- psql --username lexy matchmaking --tuples-only --no-align --command "SELECT string_agg(type, ',' ORDER BY type) FROM match_events WHERE sent_at IS NOT NULL"; }
+          timeout 60 bash -c "$(declare -f sent); until [ \"\$(sent)\" = finished,formed,formed,lost ]; do sleep 1; done"
       - if: failure()
         run: |
           kubectl get pods,gameservers,events

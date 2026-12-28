@@ -9,6 +9,7 @@
 | `LEXY_SERVICE_TOKENS`           | Tokens accepted from game servers, separated by commas, 32 characters or more. Required            |
 | `LEXY_QUEUE_FILES`              | Files of the matchmaking queues, separated by commas. Required by matchmaking                      |
 | `LEXY_CLUSTER_FILE`             | File of the clusters with Agones. Required when a queue has a `fleet`                              |
+| `LEXY_NATS_URL`                 | Address of NATS, for the [match events](events.md). Without it, there are no events                |
 | `LEXY_ADDRESS`                  | Address to listen on. Default `:8080`                                                              |
 | `LEXY_METRICS_ADDRESS`          | Address of the metrics. Default `:9090`                                                            |
 
@@ -63,7 +64,7 @@ pg_restore --exit-on-error --single-transaction --dbname="$LEXY_DATABASE_URL" in
 
 | Command                        | Effect                                                              |
 | ------------------------------ | ------------------------------------------------------------------- |
-| `docker compose up -d`         | Starts PostgreSQL, applies the migrations and starts the services   |
+| `docker compose up -d`         | Starts PostgreSQL and NATS, applies the migrations, starts the services |
 | `docker compose up -d --build` | The same, after a code change                                       |
 | `docker compose down`          | Stops everything and keeps the data                                 |
 | `docker compose down -v`       | Stops everything and deletes the data                               |
@@ -73,5 +74,6 @@ pg_restore --exit-on-error --single-transaction --dbname="$LEXY_DATABASE_URL" in
 | `127.0.0.1:8080`    | Inventory   | `LEXY_INVENTORY_PORT`   |
 | `127.0.0.1:8081`    | Matchmaking | `LEXY_MATCHMAKING_PORT` |
 | `127.0.0.1:5433`    | PostgreSQL  | `LEXY_POSTGRES_PORT`    |
+| `127.0.0.1:4222`    | NATS        | `LEXY_NATS_PORT`        |
 
 Each service has its own database, `inventory` and `matchmaking`, with `lexy` as user and password. These credentials and the token in the examples are for local development only.

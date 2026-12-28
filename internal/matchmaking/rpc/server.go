@@ -14,6 +14,7 @@ import (
 	"github.com/lisboon/lexy/gen/lexy/matchmaking/v1/matchmakingv1connect"
 	"github.com/lisboon/lexy/internal/matchmaking"
 	"github.com/lisboon/lexy/internal/matchmaking/application"
+	"github.com/lisboon/lexy/internal/matchmaking/contract"
 )
 
 var expectedErrors = []struct {
@@ -81,7 +82,7 @@ func (s *server) GetTicket(ctx context.Context, request *matchmakingv1.GetTicket
 	if err != nil {
 		return nil, s.failure(ctx, "get ticket", slog.String("ticket_id", request.GetTicketId()), err)
 	}
-	return &matchmakingv1.GetTicketResponse{Status: toStatus(progress.Status), Match: toMatch(progress.Match)}, nil
+	return &matchmakingv1.GetTicketResponse{Status: toStatus(progress.Status), Match: contract.NewMatch(progress.Match)}, nil
 }
 
 func (s *server) CancelTicket(ctx context.Context, request *matchmakingv1.CancelTicketRequest) (*matchmakingv1.CancelTicketResponse, error) {
@@ -142,21 +143,5 @@ func toStatus(status matchmaking.Status) matchmakingv1.TicketStatus {
 		return matchmakingv1.TicketStatus_TICKET_STATUS_CANCELLED
 	default:
 		return matchmakingv1.TicketStatus_TICKET_STATUS_EXPIRED
-	}
-}
-
-func toMatch(match application.Match) *matchmakingv1.Match {
-	if match.ID == "" {
-		return nil
-	}
-	teams := make([]*matchmakingv1.Team, len(match.Teams))
-	for i, players := range match.Teams {
-		teams[i] = &matchmakingv1.Team{}
-		for _, player := range players {
-			teams[i].PlayerIds = append(teams[i].PlayerIds, string(player))
-		}
-	}
-	return &matchmakingv1.Match{
-		MatchId: string(match.ID), Region: string(match.Region), Address: match.Address, Port: match.Port, Teams: teams,
 	}
 }
