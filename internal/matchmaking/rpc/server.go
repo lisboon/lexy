@@ -35,19 +35,24 @@ var expectedErrors = []struct {
 	{matchmaking.ErrTicketMatched, connect.CodeFailedPrecondition},
 	{matchmaking.ErrTicketExpired, connect.CodeFailedPrecondition},
 	{matchmaking.ErrTicketCancelled, connect.CodeFailedPrecondition},
+	{matchmaking.ErrInvalidMatchID, connect.CodeInvalidArgument},
+	{matchmaking.ErrInvalidResult, connect.CodeInvalidArgument},
+	{matchmaking.ErrMatchNotFound, connect.CodeNotFound},
+	{matchmaking.ErrResultConflict, connect.CodeAlreadyExists},
 }
 
 type server struct {
 	createTicket *application.CreateTicketHandler
 	getTicket    *application.GetTicketHandler
 	cancelTicket *application.CancelTicketHandler
+	finishMatch  *application.FinishMatchHandler
 	logger       *slog.Logger
 }
 
-func NewHandler(createTicket *application.CreateTicketHandler, getTicket *application.GetTicketHandler, cancelTicket *application.CancelTicketHandler, logger *slog.Logger, interceptors ...connect.ServerInterceptor) http.Handler {
+func NewHandler(createTicket *application.CreateTicketHandler, getTicket *application.GetTicketHandler, cancelTicket *application.CancelTicketHandler, finishMatch *application.FinishMatchHandler, logger *slog.Logger, interceptors ...connect.ServerInterceptor) http.Handler {
 	services := connect.NewServer(interceptors...)
 	matchmakingv1connect.RegisterMatchmakingServiceHandler(services, &server{
-		createTicket: createTicket, getTicket: getTicket, cancelTicket: cancelTicket, logger: logger,
+		createTicket: createTicket, getTicket: getTicket, cancelTicket: cancelTicket, finishMatch: finishMatch, logger: logger,
 	})
 
 	mux := http.NewServeMux()
@@ -63,7 +68,7 @@ func (s *server) CreateTicket(ctx context.Context, request *matchmakingv1.Create
 		Latencies: toLatencies(request.GetLatenciesMs()),
 	})
 	if err != nil {
-		return nil, s.failure(ctx, "create ticket", request.GetTicketId(), err)
+		return nil, s.failure(ctx, "create ticket", slog.String("ticket_id", request.GetTicketId()), err)
 	}
 	return &matchmakingv1.CreateTicketResponse{}, nil
 }
@@ -74,25 +79,32 @@ func (s *server) GetTicket(ctx context.Context, request *matchmakingv1.GetTicket
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		return nil, s.failure(ctx, "get ticket", request.GetTicketId(), err)
+		return nil, s.failure(ctx, "get ticket", slog.String("ticket_id", request.GetTicketId()), err)
 	}
 	return &matchmakingv1.GetTicketResponse{Status: toStatus(progress.Status), Match: toMatch(progress.Match)}, nil
 }
 
 func (s *server) CancelTicket(ctx context.Context, request *matchmakingv1.CancelTicketRequest) (*matchmakingv1.CancelTicketResponse, error) {
 	if err := s.cancelTicket.Handle(ctx, request.GetTicketId()); err != nil {
-		return nil, s.failure(ctx, "cancel ticket", request.GetTicketId(), err)
+		return nil, s.failure(ctx, "cancel ticket", slog.String("ticket_id", request.GetTicketId()), err)
 	}
 	return &matchmakingv1.CancelTicketResponse{}, nil
 }
 
-func (s *server) failure(ctx context.Context, action, ticketID string, err error) error {
+func (s *server) FinishMatch(ctx context.Context, request *matchmakingv1.FinishMatchRequest) (*matchmakingv1.FinishMatchResponse, error) {
+	if err := s.finishMatch.Handle(ctx, request.GetMatchId(), request.GetResult().AsMap()); err != nil {
+		return nil, s.failure(ctx, "finish match", slog.String("match_id", request.GetMatchId()), err)
+	}
+	return &matchmakingv1.FinishMatchResponse{}, nil
+}
+
+func (s *server) failure(ctx context.Context, action string, id slog.Attr, err error) error {
 	for _, expected := range expectedErrors {
 		if errors.Is(err, expected.err) {
 			return connect.NewError(expected.code, expected.err.Error())
 		}
 	}
-	s.logger.ErrorContext(ctx, action+" failed", "ticket_id", ticketID, "error", err)
+	s.logger.ErrorContext(ctx, action+" failed", id, "error", err)
 	return connect.NewError(connect.CodeUnavailable, "the request was not confirmed, send it again")
 }
 

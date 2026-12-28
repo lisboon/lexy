@@ -105,6 +105,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		application.NewCreateTicketHandler(queues, repository, time.Now),
 		application.NewGetTicketHandler(repository, watcher, time.Now),
 		application.NewCancelTicketHandler(repository, time.Now),
+		application.NewFinishMatchHandler(repository, time.Now),
 		logger,
 		platformmonitoring.CountRequests(set),
 	)
