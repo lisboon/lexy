@@ -21,7 +21,7 @@ func Run(migrations string, tests func(*pgxpool.Pool) int) (code int, err error)
 		return 0, fmt.Errorf("list migrations: %w", err)
 	}
 
-	container, err := tcpostgres.Run(ctx, "postgres:18-alpine",
+	container, err := tcpostgres.Run(ctx, "postgres:19-alpine",
 		tcpostgres.WithOrderedInitScripts(scripts...),
 		tcpostgres.BasicWaitStrategies(),
 	)

@@ -2,7 +2,7 @@ name: lexy
 
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_USER: lexy
       POSTGRES_PASSWORD: lexy
@@ -31,7 +31,7 @@ services:
         condition: service_healthy
 
   create-matchmaking-database:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     environment:
       PGHOST: postgres
       PGUSER: lexy
