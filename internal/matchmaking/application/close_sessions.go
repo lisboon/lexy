@@ -15,6 +15,7 @@ const (
 )
 
 type OverdueSessions interface {
+	LostMatches
 	ClaimOverdueSessions(ctx context.Context, region matchmaking.Region, now, until time.Time) ([]session.ID, error)
 	SaveClosedSession(ctx context.Context, id session.ID) error
 }
@@ -53,6 +54,9 @@ func (h *CloseSessionsHandler) close(ctx context.Context, id session.ID) error {
 	defer cancel()
 	if err := h.closer.Close(ctx, id); err != nil {
 		return fmt.Errorf("close the server of %s: %w", id, err)
+	}
+	if _, err := h.sessions.SaveLostMatches(ctx, []session.ID{id}, h.now()); err != nil {
+		return fmt.Errorf("save the lost match: %w", err)
 	}
 	if err := h.sessions.SaveClosedSession(ctx, id); err != nil {
 		return fmt.Errorf("save the closed session: %w", err)

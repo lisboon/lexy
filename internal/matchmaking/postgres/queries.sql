@@ -186,6 +186,29 @@ WHERE id IN (
 )
 RETURNING id;
 
+-- name: ListOpenSessions :many
+SELECT id, server::text AS server
+FROM matches
+WHERE region = @region
+  AND closes_at IS NOT NULL
+  AND server IS NOT NULL
+  AND finished_at IS NULL
+  AND lost_at IS NULL;
+
+-- name: SaveLostMatches :many
+UPDATE matches
+SET lost_at = @now::timestamptz
+WHERE id IN (
+  SELECT lost.id
+  FROM matches AS lost
+  WHERE lost.id = ANY (@ids::text[])
+    AND lost.server IS NOT NULL
+    AND lost.finished_at IS NULL
+    AND lost.lost_at IS NULL
+  FOR UPDATE SKIP LOCKED
+)
+RETURNING queue;
+
 -- name: SaveClosedSession :exec
 WITH undone AS (
   DELETE FROM matches
