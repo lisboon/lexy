@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -37,6 +38,8 @@ type fakeTickets struct {
 	settled  []matchmaking.TicketID
 	checkErr error
 	asked    []matchmaking.TicketID
+	finished matchmaking.MatchID
+	result   matchmaking.Result
 	ctxErr   error
 }
 
@@ -88,6 +91,14 @@ func (f *fakeTickets) ListFullRegions(_ context.Context, _ string, since time.Ti
 func (f *fakeTickets) SaveMatches(_ context.Context, _ matchmaking.Queue, matches []matchmaking.Match, _ time.Time) ([]matchmaking.Match, error) {
 	f.saved = matches
 	return matches, f.saveErr
+}
+
+func (f *fakeTickets) FinishMatch(ctx context.Context, id matchmaking.MatchID, result matchmaking.Result, at time.Time) error {
+	if at.Equal(start) {
+		f.finished, f.result = id, result
+	}
+	f.ctxErr = ctx.Err()
+	return f.err
 }
 
 func duel(t *testing.T) matchmaking.Queue {
@@ -171,6 +182,38 @@ func TestCancelTicket(t *testing.T) {
 			}
 			if cancelled := tickets.ticket.Status(start) == matchmaking.StatusCancelled; cancelled != (test.want == nil) {
 				t.Fatalf("cancelled = %v", cancelled)
+			}
+			if tickets.ctxErr != nil {
+				t.Fatalf("the caller interrupted the write: %v", tickets.ctxErr)
+			}
+		})
+	}
+}
+
+func TestFinishMatch(t *testing.T) {
+	tests := map[string]struct {
+		id     string
+		values map[string]any
+		err    error
+		saved  matchmaking.Result
+		want   error
+	}{
+		"valid":            {"match", map[string]any{"winner": 1.0}, nil, `{"winner":1}`, nil},
+		"invalid id":       {"", nil, nil, "", matchmaking.ErrInvalidMatchID},
+		"invalid result":   {"match", map[string]any{"winner": math.Inf(1)}, nil, "", matchmaking.ErrInvalidResult},
+		"database failure": {"match", map[string]any{}, errDatabase, "{}", errDatabase},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			tickets := &fakeTickets{err: test.err}
+
+			err := application.NewFinishMatchHandler(tickets, now).Handle(canceled(t), test.id, test.values)
+
+			if !errors.Is(err, test.want) {
+				t.Fatalf("err = %v, want %v", err, test.want)
+			}
+			if tickets.result != test.saved || (test.saved != "" && tickets.finished != "match") {
+				t.Fatalf("saved %q for %q, want %q", tickets.result, tickets.finished, test.saved)
 			}
 			if tickets.ctxErr != nil {
 				t.Fatalf("the caller interrupted the write: %v", tickets.ctxErr)

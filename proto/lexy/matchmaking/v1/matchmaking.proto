@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package lexy.matchmaking.v1;
 
+import "google/protobuf/struct.proto";
+
 service MatchmakingService {
   rpc CreateTicket(CreateTicketRequest) returns (CreateTicketResponse) {
     option idempotency_level = IDEMPOTENT;
@@ -10,6 +12,9 @@ service MatchmakingService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
   rpc CancelTicket(CancelTicketRequest) returns (CancelTicketResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  rpc FinishMatch(FinishMatchRequest) returns (FinishMatchResponse) {
     option idempotency_level = IDEMPOTENT;
   }
 }
@@ -59,3 +64,10 @@ message CancelTicketRequest {
 }
 
 message CancelTicketResponse {}
+
+message FinishMatchRequest {
+  string match_id = 1;
+  google.protobuf.Struct result = 2;
+}
+
+message FinishMatchResponse {}

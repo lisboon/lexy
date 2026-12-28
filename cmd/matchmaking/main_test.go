@@ -62,10 +62,14 @@ func TestServiceRequiresATokenAndAnswersWaitsWhenItStops(t *testing.T) {
 
 func TestAMatchGetsAServerAndTheServerIsClosed(t *testing.T) {
 	const server = `{"status":{"state":"Allocated","gameServerName":"duos-1","address":"10.0.0.1","ports":[{"port":7152}]}}`
-	closed := make(chan string, 1)
+	closed := make(chan string, 2)
 	clusters := writeCluster(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodDelete {
 			closed <- r.URL.Query().Get("labelSelector")
+			return
+		}
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, `{"kind":"Table","rows":[{"cells":["duos-2"]}]}`)
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
@@ -103,6 +107,7 @@ maxDuration: 1h
 		}()
 		httpservertest.WaitUntilHealthy(t, address)
 		create, get := "http://"+address+matchmakingv1connect.MatchmakingServiceCreateTicketProcedure, "http://"+address+matchmakingv1connect.MatchmakingServiceGetTicketProcedure
+		finish := "http://" + address + matchmakingv1connect.MatchmakingServiceFinishMatchProcedure
 
 		if status, answer := httpservertest.Post(t, create, token, `{"ticketId":"1","queue":"solo","playerIds":["a"],"latenciesMs":{"sa-east":20}}`); status != http.StatusOK {
 			t.Fatalf("create = %d %s, want %d", status, answer, http.StatusOK)
@@ -110,7 +115,15 @@ maxDuration: 1h
 		if _, answer := httpservertest.Post(t, get, token, `{"ticketId":"1","waitSeconds":9}`); !strings.Contains(answer, `"address":"10.0.0.1"`) || !strings.Contains(answer, `"port":7152`) {
 			t.Fatalf("ticket = %s, want the address of the server", answer)
 		}
+		var match string
+		if err := pool.QueryRow(t.Context(), "SELECT id FROM matches").Scan(&match); err != nil {
+			t.Fatalf("read the match: %v", err)
+		}
+		if status, answer := httpservertest.Post(t, finish, token, `{"matchId":"`+match+`","result":{"winner":0}}`); status != http.StatusOK {
+			t.Fatalf("finish = %d %s, want %d", status, answer, http.StatusOK)
+		}
 		httpservertest.AssertMetrics(t, metricsAddress,
+			`lexy_requests_total{method="FinishMatch",code="ok"} 1`,
 			`lexy_requests_total{method="CreateTicket",code="ok"} 1`,
 			`lexy_server_requests_total{region="sa-east",fleet="duos",result="given"} 1`,
 			`lexy_matches_total{queue="solo"} 1`,
@@ -119,6 +132,7 @@ maxDuration: 1h
 			`lexy_task_runs_total{task="form matches of solo"}`,
 			`lexy_task_runs_total{task="delete old matches"}`,
 			`lexy_task_runs_total{task="delete old tickets"}`,
+			`lexy_task_runs_total{task="find lost matches in region \"sa-east\""}`,
 			"lexy_database_connections_max 7\n",
 		)
 		alerts, err := os.ReadFile("../../examples/metrics/alerts.yaml")
@@ -126,6 +140,16 @@ maxDuration: 1h
 			t.Fatalf("ReadFile: %v", err)
 		}
 		httpservertest.AssertMetrics(t, metricsAddress, regexp.MustCompile(`lexy_\w+`).FindAllString(string(alerts), -1)...)
+		if status, answer := httpservertest.Post(t, create, token, `{"ticketId":"2","queue":"solo","playerIds":["b"],"latenciesMs":{"sa-east":20}}`); status != http.StatusOK {
+			t.Fatalf("create = %d %s, want %d", status, answer, http.StatusOK)
+		}
+		lost := 0
+		for deadline := time.Now().Add(findInterval + 10*time.Second); lost == 0 && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+			if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM matches WHERE lost_at IS NOT NULL").Scan(&lost); err != nil {
+				t.Fatalf("read the matches: %v", err)
+			}
+		}
+		httpservertest.AssertMetrics(t, metricsAddress, `lexy_lost_matches_total{queue="solo"} 1`)
 		if _, err := pool.Exec(t.Context(), "UPDATE matches SET closes_at = now()"); err != nil {
 			t.Fatalf("end the match: %v", err)
 		}

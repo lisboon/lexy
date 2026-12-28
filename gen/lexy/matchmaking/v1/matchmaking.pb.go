@@ -9,6 +9,7 @@ package matchmakingv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -492,11 +493,99 @@ func (*CancelTicketResponse) Descriptor() ([]byte, []int) {
 	return file_lexy_matchmaking_v1_matchmaking_proto_rawDescGZIP(), []int{7}
 }
 
+type FinishMatchRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MatchId       string                 `protobuf:"bytes,1,opt,name=match_id,json=matchId,proto3" json:"match_id,omitempty"`
+	Result        *structpb.Struct       `protobuf:"bytes,2,opt,name=result,proto3" json:"result,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishMatchRequest) Reset() {
+	*x = FinishMatchRequest{}
+	mi := &file_lexy_matchmaking_v1_matchmaking_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishMatchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishMatchRequest) ProtoMessage() {}
+
+func (x *FinishMatchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_lexy_matchmaking_v1_matchmaking_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishMatchRequest.ProtoReflect.Descriptor instead.
+func (*FinishMatchRequest) Descriptor() ([]byte, []int) {
+	return file_lexy_matchmaking_v1_matchmaking_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *FinishMatchRequest) GetMatchId() string {
+	if x != nil {
+		return x.MatchId
+	}
+	return ""
+}
+
+func (x *FinishMatchRequest) GetResult() *structpb.Struct {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+type FinishMatchResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishMatchResponse) Reset() {
+	*x = FinishMatchResponse{}
+	mi := &file_lexy_matchmaking_v1_matchmaking_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishMatchResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishMatchResponse) ProtoMessage() {}
+
+func (x *FinishMatchResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_lexy_matchmaking_v1_matchmaking_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishMatchResponse.ProtoReflect.Descriptor instead.
+func (*FinishMatchResponse) Descriptor() ([]byte, []int) {
+	return file_lexy_matchmaking_v1_matchmaking_proto_rawDescGZIP(), []int{9}
+}
+
 var File_lexy_matchmaking_v1_matchmaking_proto protoreflect.FileDescriptor
 
 const file_lexy_matchmaking_v1_matchmaking_proto_rawDesc = "" +
 	"\n" +
-	"%lexy/matchmaking/v1/matchmaking.proto\x12\x13lexy.matchmaking.v1\"\x92\x03\n" +
+	"%lexy/matchmaking/v1/matchmaking.proto\x12\x13lexy.matchmaking.v1\x1a\x1cgoogle/protobuf/struct.proto\"\x92\x03\n" +
 	"\x13CreateTicketRequest\x12\x1b\n" +
 	"\tticket_id\x18\x01 \x01(\tR\bticketId\x12\x14\n" +
 	"\x05queue\x18\x02 \x01(\tR\x05queue\x12\x1d\n" +
@@ -528,17 +617,22 @@ const file_lexy_matchmaking_v1_matchmaking_proto_rawDesc = "" +
 	"player_ids\x18\x01 \x03(\tR\tplayerIds\"2\n" +
 	"\x13CancelTicketRequest\x12\x1b\n" +
 	"\tticket_id\x18\x01 \x01(\tR\bticketId\"\x16\n" +
-	"\x14CancelTicketResponse*\x9b\x01\n" +
+	"\x14CancelTicketResponse\"`\n" +
+	"\x12FinishMatchRequest\x12\x19\n" +
+	"\bmatch_id\x18\x01 \x01(\tR\amatchId\x12/\n" +
+	"\x06result\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x06result\"\x15\n" +
+	"\x13FinishMatchResponse*\x9b\x01\n" +
 	"\fTicketStatus\x12\x1d\n" +
 	"\x19TICKET_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15TICKET_STATUS_WAITING\x10\x01\x12\x19\n" +
 	"\x15TICKET_STATUS_MATCHED\x10\x02\x12\x1b\n" +
 	"\x17TICKET_STATUS_CANCELLED\x10\x03\x12\x19\n" +
-	"\x15TICKET_STATUS_EXPIRED\x10\x042\xc9\x02\n" +
+	"\x15TICKET_STATUS_EXPIRED\x10\x042\xb0\x03\n" +
 	"\x12MatchmakingService\x12h\n" +
 	"\fCreateTicket\x12(.lexy.matchmaking.v1.CreateTicketRequest\x1a).lexy.matchmaking.v1.CreateTicketResponse\"\x03\x90\x02\x02\x12_\n" +
 	"\tGetTicket\x12%.lexy.matchmaking.v1.GetTicketRequest\x1a&.lexy.matchmaking.v1.GetTicketResponse\"\x03\x90\x02\x01\x12h\n" +
-	"\fCancelTicket\x12(.lexy.matchmaking.v1.CancelTicketRequest\x1a).lexy.matchmaking.v1.CancelTicketResponse\"\x03\x90\x02\x02B\xd8\x01\n" +
+	"\fCancelTicket\x12(.lexy.matchmaking.v1.CancelTicketRequest\x1a).lexy.matchmaking.v1.CancelTicketResponse\"\x03\x90\x02\x02\x12e\n" +
+	"\vFinishMatch\x12'.lexy.matchmaking.v1.FinishMatchRequest\x1a(.lexy.matchmaking.v1.FinishMatchResponse\"\x03\x90\x02\x02B\xd8\x01\n" +
 	"\x17com.lexy.matchmaking.v1B\x10MatchmakingProtoP\x01Z=github.com/lisboon/lexy/gen/lexy/matchmaking/v1;matchmakingv1\xa2\x02\x03LMX\xaa\x02\x13Lexy.Matchmaking.V1\xca\x02\x13Lexy\\Matchmaking\\V1\xe2\x02\x1fLexy\\Matchmaking\\V1\\GPBMetadata\xea\x02\x15Lexy::Matchmaking::V1b\x06proto3"
 
 var (
@@ -554,7 +648,7 @@ func file_lexy_matchmaking_v1_matchmaking_proto_rawDescGZIP() []byte {
 }
 
 var file_lexy_matchmaking_v1_matchmaking_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_lexy_matchmaking_v1_matchmaking_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_lexy_matchmaking_v1_matchmaking_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_lexy_matchmaking_v1_matchmaking_proto_goTypes = []any{
 	(TicketStatus)(0),            // 0: lexy.matchmaking.v1.TicketStatus
 	(*CreateTicketRequest)(nil),  // 1: lexy.matchmaking.v1.CreateTicketRequest
@@ -565,26 +659,32 @@ var file_lexy_matchmaking_v1_matchmaking_proto_goTypes = []any{
 	(*Team)(nil),                 // 6: lexy.matchmaking.v1.Team
 	(*CancelTicketRequest)(nil),  // 7: lexy.matchmaking.v1.CancelTicketRequest
 	(*CancelTicketResponse)(nil), // 8: lexy.matchmaking.v1.CancelTicketResponse
-	nil,                          // 9: lexy.matchmaking.v1.CreateTicketRequest.SignalsEntry
-	nil,                          // 10: lexy.matchmaking.v1.CreateTicketRequest.LatenciesMsEntry
+	(*FinishMatchRequest)(nil),   // 9: lexy.matchmaking.v1.FinishMatchRequest
+	(*FinishMatchResponse)(nil),  // 10: lexy.matchmaking.v1.FinishMatchResponse
+	nil,                          // 11: lexy.matchmaking.v1.CreateTicketRequest.SignalsEntry
+	nil,                          // 12: lexy.matchmaking.v1.CreateTicketRequest.LatenciesMsEntry
+	(*structpb.Struct)(nil),      // 13: google.protobuf.Struct
 }
 var file_lexy_matchmaking_v1_matchmaking_proto_depIdxs = []int32{
-	9,  // 0: lexy.matchmaking.v1.CreateTicketRequest.signals:type_name -> lexy.matchmaking.v1.CreateTicketRequest.SignalsEntry
-	10, // 1: lexy.matchmaking.v1.CreateTicketRequest.latencies_ms:type_name -> lexy.matchmaking.v1.CreateTicketRequest.LatenciesMsEntry
+	11, // 0: lexy.matchmaking.v1.CreateTicketRequest.signals:type_name -> lexy.matchmaking.v1.CreateTicketRequest.SignalsEntry
+	12, // 1: lexy.matchmaking.v1.CreateTicketRequest.latencies_ms:type_name -> lexy.matchmaking.v1.CreateTicketRequest.LatenciesMsEntry
 	0,  // 2: lexy.matchmaking.v1.GetTicketResponse.status:type_name -> lexy.matchmaking.v1.TicketStatus
 	5,  // 3: lexy.matchmaking.v1.GetTicketResponse.match:type_name -> lexy.matchmaking.v1.Match
 	6,  // 4: lexy.matchmaking.v1.Match.teams:type_name -> lexy.matchmaking.v1.Team
-	1,  // 5: lexy.matchmaking.v1.MatchmakingService.CreateTicket:input_type -> lexy.matchmaking.v1.CreateTicketRequest
-	3,  // 6: lexy.matchmaking.v1.MatchmakingService.GetTicket:input_type -> lexy.matchmaking.v1.GetTicketRequest
-	7,  // 7: lexy.matchmaking.v1.MatchmakingService.CancelTicket:input_type -> lexy.matchmaking.v1.CancelTicketRequest
-	2,  // 8: lexy.matchmaking.v1.MatchmakingService.CreateTicket:output_type -> lexy.matchmaking.v1.CreateTicketResponse
-	4,  // 9: lexy.matchmaking.v1.MatchmakingService.GetTicket:output_type -> lexy.matchmaking.v1.GetTicketResponse
-	8,  // 10: lexy.matchmaking.v1.MatchmakingService.CancelTicket:output_type -> lexy.matchmaking.v1.CancelTicketResponse
-	8,  // [8:11] is the sub-list for method output_type
-	5,  // [5:8] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	13, // 5: lexy.matchmaking.v1.FinishMatchRequest.result:type_name -> google.protobuf.Struct
+	1,  // 6: lexy.matchmaking.v1.MatchmakingService.CreateTicket:input_type -> lexy.matchmaking.v1.CreateTicketRequest
+	3,  // 7: lexy.matchmaking.v1.MatchmakingService.GetTicket:input_type -> lexy.matchmaking.v1.GetTicketRequest
+	7,  // 8: lexy.matchmaking.v1.MatchmakingService.CancelTicket:input_type -> lexy.matchmaking.v1.CancelTicketRequest
+	9,  // 9: lexy.matchmaking.v1.MatchmakingService.FinishMatch:input_type -> lexy.matchmaking.v1.FinishMatchRequest
+	2,  // 10: lexy.matchmaking.v1.MatchmakingService.CreateTicket:output_type -> lexy.matchmaking.v1.CreateTicketResponse
+	4,  // 11: lexy.matchmaking.v1.MatchmakingService.GetTicket:output_type -> lexy.matchmaking.v1.GetTicketResponse
+	8,  // 12: lexy.matchmaking.v1.MatchmakingService.CancelTicket:output_type -> lexy.matchmaking.v1.CancelTicketResponse
+	10, // 13: lexy.matchmaking.v1.MatchmakingService.FinishMatch:output_type -> lexy.matchmaking.v1.FinishMatchResponse
+	10, // [10:14] is the sub-list for method output_type
+	6,  // [6:10] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_lexy_matchmaking_v1_matchmaking_proto_init() }
@@ -598,7 +698,7 @@ func file_lexy_matchmaking_v1_matchmaking_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lexy_matchmaking_v1_matchmaking_proto_rawDesc), len(file_lexy_matchmaking_v1_matchmaking_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

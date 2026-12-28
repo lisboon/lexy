@@ -16,6 +16,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	matchmakingv1 "github.com/lisboon/lexy/gen/lexy/matchmaking/v1"
 	"github.com/lisboon/lexy/gen/lexy/matchmaking/v1/matchmakingv1connect"
@@ -27,6 +28,7 @@ import (
 type fakeTickets struct {
 	delay   time.Duration
 	created *matchmaking.Ticket
+	result  matchmaking.Result
 	status  matchmaking.Status
 	err     error
 }
@@ -49,6 +51,13 @@ func (f *fakeTickets) FindMatch(context.Context, matchmaking.TicketID) (applicat
 	return application.Match{ID: "match", Region: "sa-east", Address: "10.0.0.1", Port: 7152, Teams: [][]matchmaking.PlayerID{{"a", "b"}, {"c"}}}, nil
 }
 
+func (f *fakeTickets) FinishMatch(_ context.Context, id matchmaking.MatchID, result matchmaking.Result, _ time.Time) error {
+	if id == "match" {
+		f.result = result
+	}
+	return f.err
+}
+
 func newHandler(t *testing.T, tickets *fakeTickets, logger *slog.Logger) http.Handler {
 	t.Helper()
 	queue, err := matchmaking.NewQueue(matchmaking.Rules{
@@ -63,6 +72,7 @@ func newHandler(t *testing.T, tickets *fakeTickets, logger *slog.Logger) http.Ha
 		application.NewCreateTicketHandler(map[matchmaking.QueueName]matchmaking.Queue{"ranked": queue}, tickets, time.Now),
 		application.NewGetTicketHandler(tickets, nil, time.Now),
 		application.NewCancelTicketHandler(tickets, time.Now),
+		application.NewFinishMatchHandler(tickets, time.Now),
 		logger,
 	)
 }
@@ -100,7 +110,17 @@ func TestTicketsOverEveryProtocol(t *testing.T) {
 			if _, err := client.CancelTicket(t.Context(), &matchmakingv1.CancelTicketRequest{TicketId: "1"}); err != nil {
 				t.Fatalf("CancelTicket: %v", err)
 			}
+			result, err := structpb.NewStruct(map[string]any{"winner": 1, "score": []any{13, 9}})
+			if err != nil {
+				t.Fatalf("NewStruct: %v", err)
+			}
+			if _, err := client.FinishMatch(t.Context(), &matchmakingv1.FinishMatchRequest{MatchId: "match", Result: result}); err != nil {
+				t.Fatalf("FinishMatch: %v", err)
+			}
 
+			if want := matchmaking.Result(`{"score":[13,9],"winner":1}`); tickets.result != want {
+				t.Errorf("result = %s, want %s", tickets.result, want)
+			}
 			record := tickets.created.Record()
 			if record.ID != "1" || record.Queue != "ranked" || fmt.Sprint(record.Players) != "[a b]" || record.Signals["skill"] != 1500.5 || record.Latencies["sa-east"] != 20 {
 				t.Errorf("created = %+v", record)
@@ -113,6 +133,16 @@ func TestTicketsOverEveryProtocol(t *testing.T) {
 				t.Errorf("ticket = %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+func TestMatchFinishesWithoutAResult(t *testing.T) {
+	tickets := &fakeTickets{}
+
+	_, err := newClient(t, tickets).FinishMatch(t.Context(), &matchmakingv1.FinishMatchRequest{MatchId: "match"})
+
+	if err != nil || tickets.result != "{}" {
+		t.Fatalf("result = %q, err = %v, want {}", tickets.result, err)
 	}
 }
 
@@ -140,6 +170,8 @@ func TestErrorsHaveACode(t *testing.T) {
 		matchmaking.ErrTicketMatched:   connect.CodeFailedPrecondition,
 		matchmaking.ErrTicketExpired:   connect.CodeFailedPrecondition,
 		matchmaking.ErrTicketCancelled: connect.CodeFailedPrecondition,
+		matchmaking.ErrMatchNotFound:   connect.CodeNotFound,
+		matchmaking.ErrResultConflict:  connect.CodeAlreadyExists,
 		failure:                        connect.CodeUnavailable,
 	}
 	for cause, want := range tests {
@@ -151,7 +183,9 @@ func TestErrorsHaveACode(t *testing.T) {
 			_, getErr := client.GetTicket(t.Context(), &matchmakingv1.GetTicketRequest{TicketId: "1"})
 			_, cancelErr := client.CancelTicket(t.Context(), &matchmakingv1.CancelTicketRequest{TicketId: "1"})
 
-			for _, err := range []error{createErr, getErr, cancelErr} {
+			_, finishErr := client.FinishMatch(t.Context(), &matchmakingv1.FinishMatchRequest{MatchId: "match"})
+
+			for _, err := range []error{createErr, getErr, cancelErr, finishErr} {
 				if connect.CodeOf(err) != want {
 					t.Errorf("err = %v, want code %v", err, want)
 				}
@@ -164,8 +198,8 @@ func TestErrorsHaveACode(t *testing.T) {
 }
 
 func TestOnlyFailuresOfTheServiceAreLogged(t *testing.T) {
-	const create, get, cancel = matchmakingv1connect.MatchmakingServiceCreateTicketProcedure,
-		matchmakingv1connect.MatchmakingServiceGetTicketProcedure, matchmakingv1connect.MatchmakingServiceCancelTicketProcedure
+	const create, get, cancel, finish = matchmakingv1connect.MatchmakingServiceCreateTicketProcedure, matchmakingv1connect.MatchmakingServiceGetTicketProcedure,
+		matchmakingv1connect.MatchmakingServiceCancelTicketProcedure, matchmakingv1connect.MatchmakingServiceFinishMatchProcedure
 
 	tests := map[string]struct {
 		procedure string
@@ -179,6 +213,7 @@ func TestOnlyFailuresOfTheServiceAreLogged(t *testing.T) {
 		"read of a caller that waited too little": {get, time.Millisecond, false, false, http.StatusGatewayTimeout},
 		"creation of a caller that is gone":       {create, time.Minute, true, true, http.StatusServiceUnavailable},
 		"cancellation of a caller that is gone":   {cancel, time.Minute, true, true, http.StatusServiceUnavailable},
+		"result of a server that is gone":         {finish, time.Minute, true, true, http.StatusServiceUnavailable},
 	}
 	for name, test := range tests {
 		synctest.Test(t, func(t *testing.T) {
@@ -189,9 +224,12 @@ func TestOnlyFailuresOfTheServiceAreLogged(t *testing.T) {
 			}
 			var logs bytes.Buffer
 			handler := newHandler(t, &fakeTickets{delay: time.Second, err: errors.New("database unavailable")}, slog.New(slog.NewTextHandler(&logs, nil)))
-			body := `{"ticketId":"1"}`
+			body, id := `{"ticketId":"1"}`, "ticket_id=1"
 			if test.procedure == create {
 				body = `{"ticketId":"1","queue":"ranked","playerIds":["a"],"signals":{"skill":1},"latenciesMs":{"sa-east":20}}`
+			}
+			if test.procedure == finish {
+				body, id = `{"matchId":"1"}`, "match_id=1"
 			}
 			request := httptest.NewRequestWithContext(ctx, http.MethodPost, test.procedure, strings.NewReader(body))
 			request.Header.Set("Content-Type", "application/json")
@@ -200,14 +238,14 @@ func TestOnlyFailuresOfTheServiceAreLogged(t *testing.T) {
 
 			handler.ServeHTTP(response, request)
 
-			if logged := strings.Contains(logs.String(), "level=ERROR"); logged != test.logged || response.Code != test.status {
-				t.Errorf("%s: logged an error = %v, status %d, want %v, %d: %s", name, logged, response.Code, test.logged, test.status, logs.String())
+			if logged := strings.Contains(logs.String(), "level=ERROR") && strings.Contains(logs.String(), id); logged != test.logged || response.Code != test.status {
+				t.Errorf("%s: logged an error with %s = %v, status %d, want %v, %d: %s", name, id, logged, response.Code, test.logged, test.status, logs.String())
 			}
 		})
 	}
 }
 
-func TestInvalidTicketsAreRejected(t *testing.T) {
+func TestInvalidRequestsAreRejected(t *testing.T) {
 	skill, near := map[string]float64{"skill": 1}, map[string]int32{"sa-east": 20}
 	tests := map[string]struct {
 		request *matchmakingv1.CreateTicketRequest
@@ -228,6 +266,14 @@ func TestInvalidTicketsAreRejected(t *testing.T) {
 				t.Fatalf("err = %v, want code %v", err, test.want)
 			}
 		})
+	}
+	for _, request := range []*matchmakingv1.FinishMatchRequest{
+		{},
+		{MatchId: "match", Result: &structpb.Struct{Fields: map[string]*structpb.Value{"name": structpb.NewStringValue(strings.Repeat("a", 64<<10))}}},
+	} {
+		if _, err := newClient(t, &fakeTickets{}).FinishMatch(t.Context(), request); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("err = %v, want code %v", err, connect.CodeInvalidArgument)
+		}
 	}
 	if _, err := newClient(t, &fakeTickets{}).GetTicket(t.Context(), &matchmakingv1.GetTicketRequest{TicketId: "1", WaitSeconds: 31}); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("err = %v, want code %v", err, connect.CodeInvalidArgument)

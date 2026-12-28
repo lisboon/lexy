@@ -101,7 +101,7 @@ jobs:
           }
           call ApplyTransactions '{"transactions":[{"transactionId":"ci","reason":"ci","changes":[{"playerId":"ci","itemId":"wood","quantity":10}]}]}'
           call GetInventory '{"playerId":"ci"}' | jq --exit-status '.items == [{"itemId":"wood","quantity":"10"}]'
-      - name: Form a match of two players
+      - name: Form a match of two players and finish it
         run: |
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8081/healthz
           call() {
@@ -111,7 +111,9 @@ jobs:
           }
           call CreateTicket '{"ticketId":"ci-1","queue":"duel","playerIds":["ci-1"],"signals":{"skill":1500}}'
           call CreateTicket '{"ticketId":"ci-2","queue":"duel","playerIds":["ci-2"],"signals":{"skill":1550}}'
-          call GetTicket '{"ticketId":"ci-1","waitSeconds":10}' | jq --exit-status '.status == "TICKET_STATUS_MATCHED" and .match.teams == [{"playerIds":["ci-1"]},{"playerIds":["ci-2"]}]'
+          match=$(call GetTicket '{"ticketId":"ci-1","waitSeconds":10}')
+          jq --exit-status '.status == "TICKET_STATUS_MATCHED" and .match.teams == [{"playerIds":["ci-1"]},{"playerIds":["ci-2"]}]' <<< "$match"
+          call FinishMatch "$(jq '{matchId: .match.matchId, result: {winner: 0}}' <<< "$match")"
       - name: Check the size of the images
         run: |
           for image in lexy-inventory lexy-matchmaking; do
@@ -147,7 +149,7 @@ jobs:
           kubectl apply -k examples/kubernetes
           kubectl wait --for=condition=Available deployment/lexy-inventory deployment/lexy-matchmaking --timeout=3m
           kubectl wait --for=jsonpath='{.status.readyReplicas}'=3 fleet/duel-servers --timeout=3m
-      - name: Give an item, and give a match its server and close it
+      - name: Give an item, give a match its server and close it, and lose a match
         run: |
           kubectl port-forward service/lexy-inventory 8080 &
           kubectl port-forward service/lexy-matchmaking 8081:8080 &
@@ -165,8 +167,16 @@ jobs:
           server=$(kubectl get gameservers -l "lexy.dev/match=$(jq --raw-output .matchId <<< "$match")" -o json | jq --exit-status '.items[0]')
           test "$(jq '.status | "\(.address):\(.ports[0].port)"' <<< "$server")" = "$(jq '"\(.address):\(.port)"' <<< "$match")"
           test "$(jq --raw-output '.metadata.annotations["lexy.dev/players"]' <<< "$server")" = '[["ci-1"],["ci-2"]]'
+          call $matchmaking/FinishMatch "$(jq '{matchId, result: {winner: 0}}' <<< "$match")"
           kubectl exec deployment/lexy-postgres -- psql --username lexy matchmaking --command "UPDATE matches SET closes_at = now()"
           kubectl wait --for=delete "gameserver/$(jq --raw-output .metadata.name <<< "$server")" --timeout=60s
+          call $matchmaking/CreateTicket '{"ticketId":"ci-3","queue":"duel","playerIds":["ci-3"],"signals":{"skill":1500}}'
+          call $matchmaking/CreateTicket '{"ticketId":"ci-4","queue":"duel","playerIds":["ci-4"],"signals":{"skill":1550}}'
+          lost=$(call $matchmaking/GetTicket '{"ticketId":"ci-3","waitSeconds":20}' | jq --exit-status --raw-output .match.matchId)
+          kubectl delete gameservers -l "lexy.dev/match=$lost"
+          matches() { kubectl exec deployment/lexy-postgres -- psql --username lexy matchmaking --tuples-only --no-align --command "SELECT id FROM matches WHERE lost_at IS NOT NULL"; }
+          timeout 60 bash -c "$(declare -f matches); until [ -n \"\$(matches)\" ]; do sleep 1; done"
+          test "$(matches)" = "$lost"
       - if: failure()
         run: |
           kubectl get pods,gameservers,events

@@ -49,17 +49,48 @@ clusters:
     caFile: /clusters/sa-east/ca.crt
 ```
 
-In each of these clusters, apply [`access.yaml`](../deploy/matchmaking/access.yaml), with the only permissions that Lexy needs: to ask for a server and to delete the servers of a match. [`token.yaml`](../examples/kubernetes/token.yaml) creates its token and certificate: mount them in the matchmaking pods.
+In each of these clusters, apply [`access.yaml`](../deploy/matchmaking/access.yaml), with the only permissions that Lexy needs: to ask for a server, to list the servers and to delete those of a match. [`token.yaml`](../examples/kubernetes/token.yaml) creates its token and certificate: mount them in the matchmaking pods.
 
 ## What the Game Server Does
 
 | Moment | With the [SDK of Agones](https://agones.dev/site/docs/guides/client-sdks/) |
 | --- | --- |
 | It starts | Call `Ready` |
-| It gets a match | Read the annotation `lexy.dev/players`, with the players of each team: `[["player-1"],["player-2"]]` |
-| The match ends, or nobody joins | Call `Shutdown` |
+| It gets a match | Read the label `lexy.dev/match`, with the id of the match, and the annotation `lexy.dev/players`, with the players of each team: `[["player-1"],["player-2"]]` |
+| The match ends | [Tell Lexy the result](#tell-the-result), then call `Shutdown` |
+| Nobody joins | Call `Shutdown` |
 
 Lexy closes a server that is still open at `maxDuration`, so set it above the longest match. The time counts from when the match is formed.
+
+## Tell the Result
+
+The game server calls `FinishMatch` with one of the tokens in `LEXY_SERVICE_TOKENS`. Never send this call from the game client: a player could choose the winner.
+
+```bash
+curl http://localhost:8081/lexy.matchmaking.v1.MatchmakingService/FinishMatch \
+  -H "Authorization: Bearer local-development-token-never-use-it-elsewhere" \
+  -H "Content-Type: application/json" \
+  -d '{"matchId":"VI6ITFQFYSI5SKZBAFCPGVBJE3","result":{"winner":0,"score":[13,9]}}'
+```
+
+`result` is any JSON object of up to 64 KiB, and Lexy does not read it. Send numbers above 2^53 as text.
+
+| Answer | What the game server does |
+| --- | --- |
+| 200 | Calls `Shutdown`. The same result sent again also answers 200 |
+| 409 `already_exists` | Calls `Shutdown`. The match already has another result, and the first one stays |
+| 400 `invalid_argument` or 401 `unauthenticated` | Writes it to the log and calls `Shutdown`: the call or the token is wrong |
+| Any other, or none | Sends it again after 1 second. Lexy can be restarting |
+
+The result stays in the column `result` of the table `matches` for 30 days. A queue without a `fleet` also accepts it, from the server that the studio gave to the match.
+
+## When a Server Crashes
+
+Every 10 seconds, Lexy lists the servers of each cluster. A match without a result whose server is gone is lost: its column `lost_at` is filled and `lexy_lost_matches_total` goes up. So is a match that reaches `maxDuration` without a result.
+
+* A game that does not call `FinishMatch` has every match lost.
+* A result that arrives later is still saved, and then it is the one that counts.
+* Agones takes 1 or 2 seconds to remove a server that crashed, and longer one that stopped answering. The servers of a machine that stopped stay until the machine leaves the cluster.
 
 ## When Something Fails
 

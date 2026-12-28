@@ -22,7 +22,9 @@ const (
 	matchLabel        = "lexy.dev/match"
 	fleetLabel        = "agones.dev/fleet"
 	playersAnnotation = "lexy.dev/players"
-	maxAnswer         = 1 << 20
+	jsonAnswer        = "application/json"
+	tableAnswer       = "application/json;as=Table;g=meta.k8s.io;v=v1"
+	maxAnswer         = 16 << 20
 	maxErrorText      = 300
 	pingAfter         = 3 * time.Second
 	pingTimeout       = 2 * time.Second
@@ -88,7 +90,7 @@ func (c *Client) Open(ctx context.Context, opened session.Session) (session.Serv
 }
 
 func (c *Client) Close(ctx context.Context, id session.ID) error {
-	status, answer, err := c.send(ctx, http.MethodDelete, c.gameServers+"?labelSelector="+url.QueryEscape(matchLabel+"="+string(id)), nil)
+	status, answer, err := c.send(ctx, http.MethodDelete, c.gameServers+"?labelSelector="+url.QueryEscape(matchLabel+"="+string(id)), jsonAnswer, nil)
 	if err != nil {
 		return err
 	}
@@ -98,12 +100,27 @@ func (c *Client) Close(ctx context.Context, id session.ID) error {
 	return nil
 }
 
+func (c *Client) ListServers(ctx context.Context) ([]string, error) {
+	status, answer, err := c.send(ctx, http.MethodGet, c.gameServers+"?includeObject=None", tableAnswer, nil)
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		return nil, statusError(status, answer)
+	}
+	var servers table
+	if err := json.Unmarshal(answer, &servers); err != nil {
+		return nil, fmt.Errorf("read the servers: %w", err)
+	}
+	return servers.names()
+}
+
 func (c *Client) allocate(ctx context.Context, spec allocationSpec) (session.Server, error) {
 	body, err := json.Marshal(allocation{APIVersion: "allocation.agones.dev/v1", Kind: "GameServerAllocation", Spec: spec})
 	if err != nil {
 		return session.Server{}, err
 	}
-	status, answer, err := c.send(ctx, http.MethodPost, c.allocations, body)
+	status, answer, err := c.send(ctx, http.MethodPost, c.allocations, jsonAnswer, body)
 	if err != nil {
 		return session.Server{}, err
 	}
@@ -117,7 +134,7 @@ func (c *Client) allocate(ctx context.Context, spec allocationSpec) (session.Ser
 	return result.server()
 }
 
-func (c *Client) send(ctx context.Context, method, address string, body []byte) (int, []byte, error) {
+func (c *Client) send(ctx context.Context, method, address, accept string, body []byte) (int, []byte, error) {
 	token, err := os.ReadFile(c.tokenFile)
 	if err != nil {
 		return 0, nil, err
@@ -128,6 +145,7 @@ func (c *Client) send(ctx context.Context, method, address string, body []byte) 
 	}
 	request.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
 	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", accept)
 	response, err := c.http.Do(request)
 	if err != nil {
 		return 0, nil, err

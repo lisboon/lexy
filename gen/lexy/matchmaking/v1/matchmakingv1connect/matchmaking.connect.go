@@ -33,6 +33,9 @@ const (
 	// MatchmakingServiceCancelTicketProcedure is the procedure name of the MatchmakingService's
 	// CancelTicket RPC.
 	MatchmakingServiceCancelTicketProcedure = "/lexy.matchmaking.v1.MatchmakingService/CancelTicket"
+	// MatchmakingServiceFinishMatchProcedure is the procedure name of the MatchmakingService's
+	// FinishMatch RPC.
+	MatchmakingServiceFinishMatchProcedure = "/lexy.matchmaking.v1.MatchmakingService/FinishMatch"
 )
 
 var (
@@ -60,6 +63,14 @@ var (
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
+	matchmakingServiceFinishMatchSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_lexy_matchmaking_v1_matchmaking_proto.Services().ByName("MatchmakingService").Methods().ByName("FinishMatch"),
+			Procedure:        MatchmakingServiceFinishMatchProcedure,
+			IdempotencyLevel: connect.IdempotencyIdempotent,
+		}
+	})
 )
 
 // MatchmakingServiceClient is a client for the lexy.matchmaking.v1.MatchmakingService service.
@@ -67,6 +78,7 @@ type MatchmakingServiceClient interface {
 	CreateTicket(context.Context, *v1.CreateTicketRequest) (*v1.CreateTicketResponse, error)
 	GetTicket(context.Context, *v1.GetTicketRequest) (*v1.GetTicketResponse, error)
 	CancelTicket(context.Context, *v1.CancelTicketRequest) (*v1.CancelTicketResponse, error)
+	FinishMatch(context.Context, *v1.FinishMatchRequest) (*v1.FinishMatchResponse, error)
 }
 
 // NewMatchmakingServiceClient constructs a client for the lexy.matchmaking.v1.MatchmakingService
@@ -81,6 +93,7 @@ type MatchmakingServiceHandler interface {
 	CreateTicket(context.Context, *v1.CreateTicketRequest) (*v1.CreateTicketResponse, error)
 	GetTicket(context.Context, *v1.GetTicketRequest) (*v1.GetTicketResponse, error)
 	CancelTicket(context.Context, *v1.CancelTicketRequest) (*v1.CancelTicketResponse, error)
+	FinishMatch(context.Context, *v1.FinishMatchRequest) (*v1.FinishMatchResponse, error)
 }
 
 // RegisterMatchmakingServiceHandler registers svc as the lexy.matchmaking.v1.MatchmakingService
@@ -91,6 +104,7 @@ func RegisterMatchmakingServiceHandler(server *connect.Server, svc MatchmakingSe
 		connect.Method{Spec: matchmakingServiceCreateTicketSpec(), Handler: adapter.createTicket},
 		connect.Method{Spec: matchmakingServiceGetTicketSpec(), Handler: adapter.getTicket},
 		connect.Method{Spec: matchmakingServiceCancelTicketSpec(), Handler: adapter.cancelTicket},
+		connect.Method{Spec: matchmakingServiceFinishMatchSpec(), Handler: adapter.finishMatch},
 	)
 }
 
@@ -107,6 +121,10 @@ func (UnimplementedMatchmakingServiceHandler) GetTicket(context.Context, *v1.Get
 
 func (UnimplementedMatchmakingServiceHandler) CancelTicket(context.Context, *v1.CancelTicketRequest) (*v1.CancelTicketResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "lexy.matchmaking.v1.MatchmakingService.CancelTicket is not implemented")
+}
+
+func (UnimplementedMatchmakingServiceHandler) FinishMatch(context.Context, *v1.FinishMatchRequest) (*v1.FinishMatchResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "lexy.matchmaking.v1.MatchmakingService.FinishMatch is not implemented")
 }
 
 type matchmakingServiceClient struct {
@@ -132,6 +150,14 @@ func (c *matchmakingServiceClient) GetTicket(ctx context.Context, req *v1.GetTic
 func (c *matchmakingServiceClient) CancelTicket(ctx context.Context, req *v1.CancelTicketRequest) (*v1.CancelTicketResponse, error) {
 	var res v1.CancelTicketResponse
 	if err := c.client.CallUnary(ctx, matchmakingServiceCancelTicketSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *matchmakingServiceClient) FinishMatch(ctx context.Context, req *v1.FinishMatchRequest) (*v1.FinishMatchResponse, error) {
+	var res v1.FinishMatchResponse
+	if err := c.client.CallUnary(ctx, matchmakingServiceFinishMatchSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -169,6 +195,18 @@ func (h matchmakingServiceHandler) cancelTicket(ctx context.Context, _ connect.S
 		return err
 	}
 	res, err := h.svc.CancelTicket(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h matchmakingServiceHandler) finishMatch(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.FinishMatchRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.FinishMatch(ctx, &req)
 	if err != nil {
 		return err
 	}

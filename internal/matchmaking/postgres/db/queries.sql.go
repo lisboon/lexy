@@ -223,6 +223,42 @@ func (q *Queries) DeleteWaitingPlayers(ctx context.Context, ticketIds []string) 
 	return err
 }
 
+const finishMatch = `-- name: FinishMatch :execrows
+UPDATE matches
+SET finished_at = $1::timestamptz, result = $2
+WHERE id = $3
+  AND finished_at IS NULL
+  AND (fleet = '' OR server IS NOT NULL)
+`
+
+type FinishMatchParams struct {
+	FinishedAt time.Time
+	Result     []byte
+	ID         string
+}
+
+func (q *Queries) FinishMatch(ctx context.Context, arg FinishMatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishMatch, arg.FinishedAt, arg.Result, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getResult = `-- name: GetResult :one
+SELECT result
+FROM matches
+WHERE id = $1
+  AND finished_at IS NOT NULL
+`
+
+func (q *Queries) GetResult(ctx context.Context, id string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getResult, id)
+	var result []byte
+	err := row.Scan(&result)
+	return result, err
+}
+
 const getTicket = `-- name: GetTicket :one
 SELECT id, queue, player_ids, signals, created_at, expires_at, cancelled, match_id, team, latencies
 FROM tickets
@@ -418,6 +454,41 @@ func (q *Queries) ListMatchPlayers(ctx context.Context, ticketID string) ([]List
 			&i.Team,
 			&i.PlayerIds,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenSessions = `-- name: ListOpenSessions :many
+SELECT id, server::text AS server
+FROM matches
+WHERE region = $1
+  AND closes_at IS NOT NULL
+  AND server IS NOT NULL
+  AND finished_at IS NULL
+  AND lost_at IS NULL
+`
+
+type ListOpenSessionsRow struct {
+	ID     string
+	Server string
+}
+
+func (q *Queries) ListOpenSessions(ctx context.Context, region string) ([]ListOpenSessionsRow, error) {
+	rows, err := q.db.Query(ctx, listOpenSessions, region)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenSessionsRow
+	for rows.Next() {
+		var i ListOpenSessionsRow
+		if err := rows.Scan(&i.ID, &i.Server); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -704,6 +775,46 @@ type SaveFullRegionParams struct {
 func (q *Queries) SaveFullRegion(ctx context.Context, arg SaveFullRegionParams) error {
 	_, err := q.db.Exec(ctx, saveFullRegion, arg.Until, arg.MatchID)
 	return err
+}
+
+const saveLostMatches = `-- name: SaveLostMatches :many
+UPDATE matches
+SET lost_at = $1::timestamptz
+WHERE id IN (
+  SELECT lost.id
+  FROM matches AS lost
+  WHERE lost.id = ANY ($2::text[])
+    AND lost.server IS NOT NULL
+    AND lost.finished_at IS NULL
+    AND lost.lost_at IS NULL
+  FOR UPDATE SKIP LOCKED
+)
+RETURNING queue
+`
+
+type SaveLostMatchesParams struct {
+	Now time.Time
+	Ids []string
+}
+
+func (q *Queries) SaveLostMatches(ctx context.Context, arg SaveLostMatchesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, saveLostMatches, arg.Now, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var queue string
+		if err := rows.Scan(&queue); err != nil {
+			return nil, err
+		}
+		items = append(items, queue)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const saveServer = `-- name: SaveServer :execrows
